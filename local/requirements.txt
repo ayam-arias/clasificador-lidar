@@ -1,0 +1,4 @@
+# Motor local GeoIAN (CPU). Para GPU NVIDIA se agrega cupy-cuda12x (lo instala iniciar_local.bat si detecta la tarjeta).
+numpy>=1.24
+scipy>=1.10
+laspy[lazrs]>=2.5

@@ -75,7 +75,7 @@
     const n = Math.ceil(total / stride), L = h.recLen, fmt = h.fmt;
     const X = new Float64Array(n), Y = new Float64Array(n), Z = new Float64Array(n), C = new Uint8Array(n), I = new Uint16Array(n);
     const ro = rgbOff[fmt]; const RGB = ro !== undefined ? new Uint8Array(n * 3) : null;
-    const recs = new Uint8Array(n * L);
+    const recs = new Uint8Array(n * L), RN = new Uint8Array(n);
     let rgb16 = false;
     const take = (src, so, k) => {
       recs.set(src.subarray(so, so + L), k * L);
@@ -110,6 +110,7 @@
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
       I[k] = dv.getUint16(b + 12, true);
       C[k] = fmt >= 6 ? recs[b + classOff] : (recs[b + classOff] & 31);
+      { const r14 = recs[b + 14]; RN[k] = fmt >= 6 ? r14 : ((r14 & 7) | (((r14 >> 3) & 7) << 4)); }
       if (RGB) { const r = dv.getUint16(b + ro, true), g = dv.getUint16(b + ro + 2, true), bl = dv.getUint16(b + ro + 4, true); if (r > 255 || g > 255 || bl > 255) rgb16 = true; RGB[3 * k] = r >> 8; RGB[3 * k + 1] = g >> 8; RGB[3 * k + 2] = bl >> 8; }
       if ((k & 0x7FFFF) === 0) prog('Leyendo puntos ' + Math.round(100 * k / n) + ' %');
     }
@@ -134,7 +135,7 @@
       nVLR: keep.length, headerSize: h.headerSize, epsg: h.epsg, feet: h.feet, software: h.software,
       bounds: [x0, y0, z0, x1, y1, z1], hasRGB: !!RGB, hasI: true
     };
-    return { n, X, Y, Z, C, I, RGB, recs, headerBytes: hb, evlr, meta };
+    return { n, X, Y, Z, C, I, RGB, RN, recs, headerBytes: hb, evlr, meta };
   }
 
   /* ---------- Texto: XYZ[C], PNEZD, PENZD, CSV con encabezado ---------- */
@@ -227,6 +228,8 @@
       out.set(hb, 0);
       out.set(d.recs, off);
       const dv = new DataView(out.buffer);
+      // cotas modificadas (p. ej. corrección por refracción en batimetría)
+      if (d.zDirty) { const sz = dv.getFloat64(147, true), oz = dv.getFloat64(171, true); for (let k = 0; k < n; k++) dv.setInt32(off + k * L + 8, Math.round((d.Z[k] - oz) / sz), true); }
       // clasificación
       let clamped = 0;
       for (let k = 0; k < n; k++) {
@@ -260,6 +263,9 @@
       if (vMin === 3 && m.headerSize >= 235) dv.setBigUint64(227, 0n, true);
       return { buffer: out.buffer, clamped };
     }
+    // Clases > 31 (batimetría 40-45, clases de usuario 64+) exigen LAS 1.4 formato 6/7
+    let big = false; for (let k = 0; k < n; k++) if (cls[k] > 31) { big = true; break; }
+    if (big) return writeLAS14(d, cls);
     // Nube desde texto: LAS 1.2 formato 0 (o 2 si hay RGB)
     const fmt = d.RGB ? 2 : 0, L = d.RGB ? 26 : 20, HS = 227;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -290,6 +296,58 @@
     return { buffer: out.buffer, clamped };
   }
 
+  /* LAS 1.4 · formato de punto 6 (7 con RGB) · CRS en WKT (obligatorio para formatos 6-10) */
+  function writeLAS14(d, cls) {
+    const n = d.n, fmt = d.RGB ? 7 : 6, L = d.RGB ? 36 : 30, HS = 375;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < n; k++) { const x = d.X[k], y = d.Y[k], z = d.Z[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const s = 0.001, ox = Math.floor(x0), oy = Math.floor(y0), oz = Math.floor(z0);
+    const wkt = d.epsg ? wktFor(d.epsg) : null;
+    let vlr = null;
+    if (wkt) { const bytes = new TextEncoder().encode(wkt + '\0'); vlr = new Uint8Array(54 + bytes.length); const dvv = new DataView(vlr.buffer); const u = 'LASF_Projection'; for (let i = 0; i < u.length; i++) vlr[2 + i] = u.charCodeAt(i); dvv.setUint16(18, 2112, true); dvv.setUint16(20, bytes.length, true); const ds = 'OGC WKT'; for (let i = 0; i < ds.length; i++) vlr[22 + i] = ds.charCodeAt(i); vlr.set(bytes, 54); }
+    const off = HS + (vlr ? vlr.length : 0);
+    const out = new Uint8Array(off + n * L), dv = new DataView(out.buffer);
+    const put = (a, t) => { for (let i = 0; i < t.length; i++) out[a + i] = t.charCodeAt(i); };
+    put(0, 'LASF'); dv.setUint16(6, 16, true); out[24] = 1; out[25] = 4; put(26, 'GeoIAN'); put(58, 'GeoIAN Clasificador LiDAR');
+    const now = new Date(), doy = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5);
+    dv.setUint16(90, doy, true); dv.setUint16(92, now.getFullYear(), true);
+    dv.setUint16(94, HS, true); dv.setUint32(96, off, true); dv.setUint32(100, vlr ? 1 : 0, true);
+    out[104] = fmt; dv.setUint16(105, L, true);
+    dv.setFloat64(131, s, true); dv.setFloat64(139, s, true); dv.setFloat64(147, s, true);
+    dv.setFloat64(155, ox, true); dv.setFloat64(163, oy, true); dv.setFloat64(171, oz, true);
+    dv.setFloat64(179, x1, true); dv.setFloat64(187, x0, true); dv.setFloat64(195, y1, true); dv.setFloat64(203, y0, true); dv.setFloat64(211, z1, true); dv.setFloat64(219, z0, true);
+    dv.setBigUint64(247, BigInt(n), true); dv.setBigUint64(255, BigInt(n), true);
+    if (vlr) out.set(vlr, HS);
+    for (let k = 0; k < n; k++) {
+      const b = off + k * L;
+      dv.setInt32(b, Math.round((d.X[k] - ox) / s), true); dv.setInt32(b + 4, Math.round((d.Y[k] - oy) / s), true); dv.setInt32(b + 8, Math.round((d.Z[k] - oz) / s), true);
+      if (d.I) dv.setUint16(b + 12, d.I[k], true);
+      out[b + 14] = d.RN && d.RN[k] ? d.RN[k] : 0x11; out[b + 16] = cls[k];
+      if (d.RGB) { dv.setUint16(b + 30, d.RGB[3 * k] * 257, true); dv.setUint16(b + 32, d.RGB[3 * k + 1] * 257, true); dv.setUint16(b + 34, d.RGB[3 * k + 2] * 257, true); }
+    }
+    return { buffer: out.buffer, clamped: 0 };
+  }
+
+  /* WKT (OGC/ESRI) de los sistemas más usados en Chile; null si no se conoce */
+  function wktFor(epsg) {
+    const geog = (nm, dn, sph, a, f) => 'GEOGCS["' + nm + '",DATUM["' + dn + '",SPHEROID["' + sph + '",' + a + ',' + f + ']],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+    const sirgas = geog('GCS_SIRGAS-Chile', 'D_SIRGAS-Chile', 'GRS_1980', 6378137.0, 298.257222101), wgs = geog('GCS_WGS_1984', 'D_WGS_1984', 'WGS_1984', 6378137.0, 298.257223563);
+    const utm = (nm, g, zone, south) => 'PROJCS["' + nm + '",' + g + ',PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",' + (south ? '10000000.0' : '0.0') + '],PARAMETER["Central_Meridian",' + (zone * 6 - 183) + '.0],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
+    if (epsg === 4326) return wgs; if (epsg === 5360) return sirgas;
+    if (epsg === 5361) return utm('SIRGAS-Chile_UTM_Zone_19S', sirgas, 19, true);
+    if (epsg === 5362) return utm('SIRGAS-Chile_UTM_Zone_18S', sirgas, 18, true);
+    if (epsg > 32700 && epsg <= 32760) return utm('WGS_1984_UTM_Zone_' + (epsg - 32700) + 'S', wgs, epsg - 32700, true);
+    if (epsg > 32600 && epsg <= 32660) return utm('WGS_1984_UTM_Zone_' + (epsg - 32600) + 'N', wgs, epsg - 32600, false);
+    return null;
+  }
+  /* Zona UTM de un EPSG conocido: {zone, south} o null */
+  function utmOf(epsg) {
+    if (epsg === 5361) return { zone: 19, south: true }; if (epsg === 5362) return { zone: 18, south: true };
+    if (epsg > 32700 && epsg <= 32760) return { zone: epsg - 32700, south: true };
+    if (epsg > 32600 && epsg <= 32660) return { zone: epsg - 32600, south: false };
+    return null;
+  }
+
   function geoKeyVLR(epsg) {
     // GeoKeyDirectoryTag mínimo: modelo proyectado/geográfico + EPSG
     const geo = epsg === 4326 || epsg === 4674 || epsg === 5360 || (epsg >= 4000 && epsg < 5000);
@@ -303,6 +361,6 @@
     return out;
   }
 
-  const api = { readHeader, parseLAS, parseText, writeLAS };
+  const api = { readHeader, parseLAS, parseText, writeLAS, wktFor, utmOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LasIO = api;
 })(typeof self !== 'undefined' ? self : this);

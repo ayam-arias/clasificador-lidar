@@ -208,6 +208,6 @@
     return { cls, hag, log, params: p };
   }
 
-  const api = { classify, DEF };
+  const api = { classify, DEF, makeGrid, forNear };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GeoClassify = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clasificador LiDAR · GeoIAN</title>
-<meta name="description" content="Clasificador LiDAR en el navegador: abre LAS, LAZ o XYZ/PNEZD, clasifica automáticamente (ruido, suelo, vegetación, edificación), corrige punto a punto en planta, perfil y 3D, y exporta LAS clasificado o PNEZD para Civil 3D. Por Ian Arias Carrasco · GeoIAN.">
+<title>Clasificador LiDAR · GeoIAN — aéreo, batimetría y SLAM</title>
+<meta name="description" content="Clasificador y segmentador LiDAR en el navegador: módulos aéreo, batimetría (topobatimetría) y terrestre/SLAM; perfiles longitudinales y transversales con rasante; segmentación de edificios, árboles y postes; exporta LAS, GeoJSON, Shapefile, DXF, KML, LandXML, MDT y modelo LOD1 para el Visor BIM. Por Ian Arias Carrasco · GeoIAN.">
 <meta name="author" content="Ian Arias Carrasco · GeoIAN">
 <meta property="og:title" content="Clasificador LiDAR · GeoIAN">
-<meta property="og:description" content="Clasifica nubes LiDAR (LAS/LAZ/XYZ) en el navegador: automático + manual en 2D y 3D.">
+<meta property="og:description" content="LiDAR aéreo, batimetría y SLAM en el navegador: clasificación, segmentación, perfiles y exportación de geometrías.">
 <meta property="og:image" content="https://ayam-arias.github.io/assets/og.jpg">
 <link rel="icon" href="img/geoian-favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/app.css">
@@ -19,18 +19,30 @@
     <a class="brand" href="https://ayam-arias.github.io" title="GeoIAN · Ian Arias Carrasco"><img src="img/geoian-logo-dark.svg" alt="GeoIAN" width="190" height="54"></a>
     <div class="ttl">
       <h1>Clasificador LiDAR</h1>
-      <p>Clasificación automática y manual de nubes de puntos · LAS · LAZ · XYZ · PNEZD</p>
+      <p>Clasificación, segmentación y planos de nubes de puntos · Aéreo · Batimetría · Terrestre/SLAM</p>
     </div>
     <nav class="links" aria-label="Enlaces GeoIAN">
       <a href="https://ayam-arias.github.io" target="_blank" rel="noopener" title="Sitio web"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg></a>
       <a href="https://www.linkedin.com/in/ian-arias" target="_blank" rel="noopener" title="LinkedIn"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-4a2 2 0 0 1 4 0v4M12 10v7"/></svg></a>
       <a href="https://www.instagram.com/_geoia.n" target="_blank" rel="noopener" title="Instagram @_geoia.n"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7v.01"/></svg></a>
-      <a href="https://github.com/ayam-arias" target="_blank" rel="noopener" title="GitHub ayam-arias"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></a>
+      <a href="https://ayam-arias.github.io/visor-bim/" target="_blank" rel="noopener" title="Visor BIM GeoIAN"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11M4 20h16M9 20v-6h6v6"/></svg></a>
+      <a href="https://github.com/ayam-arias/clasificador-lidar" target="_blank" rel="noopener" title="Código en GitHub"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></a>
       <a href="mailto:ian.arias.carrasco@gmail.com" title="Correo"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a>
       <button id="theme" class="ghost" title="Tema claro/oscuro" aria-label="Cambiar tema"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
     </nav>
   </div>
 </header>
+
+<div class="modbar">
+  <div class="in">
+    <span class="lbl">Módulo</span>
+    <div class="seg big" role="tablist" aria-label="Tipo de levantamiento">
+      <button data-mod="als" class="on" title="LiDAR aerotransportado (avión o dron)">✈ LiDAR aéreo</button><button data-mod="bati" title="LiDAR topobatimétrico (láser verde): agua, fondo y objetos sumergidos">🌊 Batimetría</button><button data-mod="tls" title="Escáner terrestre (TLS), móvil (MLS) o mochila / SLAM">🛰 Terrestre / SLAM</button>
+    </div>
+    <span id="modDesc" class="mdesc"></span>
+    <span id="engine" class="engine" title="Dónde se ejecuta la clasificación">Motor: navegador</span>
+  </div>
+</div>
 
 <main>
 <div class="grid">
@@ -41,11 +53,11 @@
       <input type="file" id="file" accept=".las,.laz,.txt,.csv,.xyz,.pts,.pnezd">
       <b>Arrastra aquí tu archivo</b><span>o haz clic para buscarlo · LAS · LAZ · TXT/CSV/XYZ</span>
     </label>
-    <div class="row"><button id="demo" class="alt">Cargar demo "Los Aromos"</button></div>
+    <div class="row"><button id="demo" class="alt">Cargar demo</button></div>
     <details class="opts"><summary>Opciones de lectura</summary>
       <div class="prm">
         <span>Máximo de puntos a cargar</span><input id="maxPts" type="number" value="3000000" step="500000" min="10000">
-        <div class="h">Si el archivo tiene más, se toma 1 de cada k puntos (submuestreo regular).</div>
+        <div class="h">Si el archivo tiene más, se toma 1 de cada k puntos. Con el motor local (GPU) puedes subirlo.</div>
         <span>Columnas del texto</span><select id="layout"><option value="auto">Automático</option><option value="xyz">X Y Z [Clase]</option><option value="pnezd">P N E Z D</option><option value="penzd">P E N Z D</option></select>
         <label class="chk"><input type="checkbox" id="keepCls" checked> Conservar la clasificación del archivo</label>
       </div>
@@ -56,15 +68,14 @@
 
   <section class="card">
     <h3>1 · Clasificación automática</h3>
-    <div class="prm">
-      <div class="sec">Etapa 1 · Ruido</div>
+    <div class="prm" data-mods="als bati">
+      <div class="sec"><span data-mods="bati">Zona terrestre · </span>Etapa 1 · Ruido</div>
       <span>Radio de búsqueda 3D (m)</span><input id="ruidoR" type="number" step="0.5" min="0.5">
       <div class="h">Punto sin ningún vecino en este radio = ruido (7 bajo / 18 alto).</div>
       <div class="sec">Etapa 2 · Suelo (densificación progresiva)</div>
       <span>Celda de semillas (m)</span><input id="celda" type="number" step="5" min="2">
       <div class="h">Punto más bajo de cada celda = semilla de suelo. Debe ser mayor que el edificio más grande.</div>
       <span>Tolerancia Δz (m)</span><input id="dz" type="number" step="0.05" min="0.05">
-      <div class="h">Se agrega al suelo si queda hasta Δz sobre la superficie del suelo ya aceptado.</div>
       <div class="sec">Etapa 3 · Altura sobre el suelo (HAG)</div>
       <span>Veg. baja desde (m)</span><input id="hBaja" type="number" step="0.1">
       <span>Veg. media desde (m)</span><input id="hMedia" type="number" step="0.1">
@@ -73,8 +84,35 @@
       <span>Altura mínima (m)</span><input id="edifH" type="number" step="0.5">
       <span>Radio de vecindario (m)</span><input id="edifR" type="number" step="0.5">
       <span>RMS máximo del plano (m)</span><input id="edifRMS" type="number" step="0.05">
-      <div class="h">Techo = vecindario plano. Copas y cables no forman un plano.</div>
     </div>
+    <div class="prm" data-mods="bati">
+      <div class="sec">Agua y fondo (ASPRS 40 · 41 · 43)</div>
+      <span>Celda de análisis (m)</span><input id="bCelda" type="number" step="1" min="1">
+      <span>Tolerancia de lámina (m)</span><input id="bTol" type="number" step="0.05" min="0.03">
+      <div class="h">Una celda es agua si sus puntos altos forman una lámina plana que cubre la celda y hay retornos bajo ella.</div>
+      <span>Profundidad mínima (m)</span><input id="bProfMin" type="number" step="0.1" min="0.1">
+      <span>Nivel del agua (m)</span><input id="bNivel" type="text" placeholder="auto">
+      <div class="h">Vacío = automático (lagos, ríos con pendiente). Indícalo si conoces la cota de la lámina.</div>
+      <span>Tolerancia del fondo Δz (m)</span><input id="bDzFondo" type="number" step="0.05" min="0.05">
+      <span>Objeto sumergido desde (m)</span><input id="bObjH" type="number" step="0.1" min="0.2">
+      <label class="chk"><input type="checkbox" id="bRefr"> Corregir refracción (profundidad aparente ÷ 1,33)</label>
+      <div class="h">Sólo si el proveedor NO entregó la nube corregida. Modifica las cotas bajo el agua (se puede deshacer).</div>
+    </div>
+    <div class="prm" data-mods="tls">
+      <div class="sec">Ruido · filtro estadístico (SOR)</div>
+      <span>Vecinos k</span><input id="tSorK" type="number" step="1" min="3" max="32">
+      <span>Umbral (σ)</span><input id="tSorS" type="number" step="0.5" min="0.5">
+      <div class="sec">Suelo / piso</div>
+      <span>Celda de semillas (m)</span><input id="tCelda" type="number" step="0.5" min="0.5">
+      <span>Tolerancia Δz (m)</span><input id="tDz" type="number" step="0.05" min="0.02">
+      <div class="sec">Geometría local (PCA)</div>
+      <span>Radio de vecindario (m)</span><input id="tR" type="number" step="0.05" min="0.05">
+      <span>Planaridad mínima</span><input id="tPlan" type="number" step="0.05" min="0.1" max="0.95">
+      <span>Linealidad mínima</span><input id="tLin" type="number" step="0.05" min="0.3" max="0.98">
+      <span>Cielo / alero desde (m)</span><input id="tHTecho" type="number" step="0.1" min="1">
+      <div class="h">Plano vertical = muro (65) · plano horizontal alto = cielo/alero (19) · lineal vertical = poste (64) · disperso = vegetación (3-5).</div>
+    </div>
+    <label class="chk gpu" id="gpuRow" hidden><input type="checkbox" id="useGpu" checked> Procesar con el motor local (GPU)</label>
     <div class="row"><button id="run" disabled>Ejecutar clasificación</button><button class="alt" id="dflt">Valores por defecto</button></div>
     <div class="log" id="log">Carga una nube para comenzar.</div>
   </section>
@@ -86,13 +124,49 @@
   </section>
 
   <section class="card">
-    <h3>5 · Exportar</h3>
+    <h3>6 · Segmentación de objetos</h3>
+    <div class="prm">
+      <span>Distancia de conexión (m)</span><input id="segR" type="number" step="0.25" min="0.1" value="1">
+      <span>Puntos mínimos por objeto</span><input id="segMin" type="number" step="5" min="3" value="25">
+      <label class="chk"><input type="checkbox" id="segArb" checked> Árboles individuales (cuencas en el MAC)</label>
+      <span>Celda del MAC (m)</span><input id="segCelda" type="number" step="0.25" min="0.25" value="0.75">
+      <span>Altura mínima de árbol (m)</span><input id="segHmin" type="number" step="0.5" min="1" value="2.5">
+      <span>Celda de huellas (m)</span><input id="footCell" type="number" step="0.25" min="0.25" value="0.5">
+      <div class="h">Edificios, muros, postes, torres, cables y objetos sumergidos por componentes conexas; árboles por cuencas desde las cimas.</div>
+    </div>
+    <div class="row"><button id="segRun" disabled>Segmentar objetos</button><button id="segClear" class="alt" disabled>Quitar</button></div>
+    <div id="segSum" class="segsum"></div>
+    <div class="objlist" id="objList"></div>
+  </section>
+
+  <section class="card">
+    <h3>7 · Exportar</h3>
+    <div class="sub">Nube clasificada</div>
     <div class="row"><button id="eLas">LAS clasificado</button></div>
-    <div class="h">Conserva todos los atributos del archivo original (LAS/LAZ → LAS sin comprimir). Desde texto genera LAS 1.2.</div>
+    <div class="h">Conserva los atributos del original. Clases &gt; 31 (batimetría, SLAM) se escriben en LAS 1.4 formato 6/7.</div>
     <div class="bar"><label class="chk"><input type="checkbox" id="noRuido"> Excluir ruido (7 y 18)</label>
       <label>Separador .txt <select id="sep"><option value=" ">espacio</option><option value=",">coma</option><option value="\t">tabulador</option></select></label></div>
     <div class="row"><button id="eCsv" class="alt">PNEZD .csv</button><button id="eTxt" class="alt">PNEZD .txt</button><button id="eXml" class="alt">LandXML</button><button id="eScr" class="alt">Script .scr</button><button id="eLog" class="alt">Bitácora</button></div>
-    <div class="h">Civil 3D: Insertar › Puntos desde archivo › PNEZD (delimitado por comas). El código de clase queda en la descripción (D).</div>
+
+    <div class="sub">Geometrías vectoriales</div>
+    <div id="layers" class="layers"><span class="muted">Segmenta objetos o traza un eje para habilitar capas.</span></div>
+    <div class="prm">
+      <label class="chk"><input type="checkbox" id="gCurvas" checked> Curvas de nivel / isóbatas</label>
+      <span>Equidistancia (m)</span><input id="cInt" type="number" step="0.25" min="0.1" value="1">
+      <span>Maestra cada (curvas)</span><input id="cMae" type="number" step="1" min="2" value="5">
+      <span>Celda del MDT (m)</span><input id="rCs" type="number" step="0.5" min="0.25" value="1">
+    </div>
+    <div class="row"><button id="gGeo">GeoJSON</button><button id="gShp">Shapefile .zip</button><button id="gDxf">DXF</button><button id="gKml" class="alt">KML</button></div>
+    <div class="h">GeoJSON / Shapefile para QGIS y ArcGIS Pro (con .prj si el CRS es conocido) · DXF R12 3D para AutoCAD / Civil 3D · KML para Google Earth.</div>
+
+    <div class="sub">Rásters</div>
+    <div class="row"><button id="rMdt" class="alt">MDT .asc</button><button id="rMds" class="alt">MDS .asc</button><button id="rMac" class="alt">MAC .asc</button></div>
+    <div class="h">ESRI ASCII Grid (ArcGIS, QGIS, Global Mapper). En batimetría el MDT incluye el fondo (40).</div>
+
+    <div class="sub">Modelo 3D · BIM</div>
+    <div class="row"><button id="bimOpen" class="bim">Abrir en Visor BIM ↗</button><button id="glb" class="alt">Modelo LOD1 .glb</button></div>
+    <label class="chk"><input type="checkbox" id="glbTerr" checked> Incluir terreno (MDT)</label>
+    <div class="h">Edificios extruidos (LOD1), árboles, postes y terreno. Se abre directo en el <a href="https://ayam-arias.github.io/visor-bim/" target="_blank" rel="noopener">Visor BIM GeoIAN</a> o en Revit, Blender, ArcGIS Pro y SketchUp (glTF).</div>
   </section>
 </aside>
 
@@ -101,18 +175,29 @@
     <h3>3 · Visor y clasificación manual</h3>
     <div class="bar tools">
       <div class="seg" role="group" aria-label="Herramienta">
-        <button id="tNav" class="on" title="Arrastrar = mover · rueda = zoom · clic = seleccionar un punto">Navegar</button><button id="tProf" title="Clic en A y clic en B">Perfil</button><button id="tRect" title="Arrastra un rectángulo (Shift = sumar)">Rectángulo</button><button id="tLasso" title="Dibuja a mano alzada (Shift = sumar)">Lazo</button>
+        <button id="tNav" class="on" title="Arrastrar = mover · rueda = zoom · clic = seleccionar un punto">Navegar</button><button id="tProf" title="Corte rápido: clic en A y clic en B">Corte A-B</button><button id="tEje" title="Eje para perfil longitudinal: clic en cada vértice · doble clic o Enter = terminar">Eje</button><button id="tMed" title="Medir distancias y áreas: clic en cada vértice · doble clic = cerrar el área">Medir</button><button id="tRect" title="Arrastra un rectángulo (Shift = sumar)">Rectángulo</button><button id="tLasso" title="Dibuja a mano alzada (Shift = sumar)">Lazo</button>
       </div>
-      <span>Color <select id="colorBy"><option value="c">Clase</option><option value="z">Cota</option><option value="i">Intensidad</option><option value="rgb">RGB</option></select></span>
+      <span>Color <select id="colorBy"><option value="c">Clase</option><option value="z">Cota</option><option value="sh">Cota sombreada</option><option value="i">Intensidad</option><option value="rgb">RGB</option><option value="rn">N° de retorno</option><option value="hag">Altura s/ suelo</option><option value="prof">Profundidad</option><option value="seg">Objeto (segmento)</option></select></span>
       <span>Punto <select id="psize"><option value="0">auto</option><option value="1">1 px</option><option value="2">2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></span>
       <button class="alt" id="fit">Encuadrar</button>
     </div>
+    <div class="bar zcut">
+      <span title="Muestra sólo los puntos entre estas cotas (todas las vistas)">Corte por cota</span>
+      <div class="dual"><input id="zLo" type="range" min="0" max="1000" value="0"><input id="zHi" type="range" min="0" max="1000" value="1000"></div>
+      <b id="zTxt" class="mono"></b><button class="alt mini" id="zReset">Todo</button>
+      <span id="rampLeg" class="ramp" hidden></span>
+    </div>
     <div class="leg" id="leg"></div>
     <div class="views">
-      <div class="pane"><div class="ptitle">Planta</div><canvas id="plan"></canvas></div>
-      <div class="pane"><div class="ptitle">3D <span class="seg mini" role="group"><button id="m3all" class="on">Nube</button><button id="m3sel">Selección</button><button id="m3prof">Perfil</button></span></div>
+      <div class="pane"><div class="ptitle">Planta <span><label class="chk" title="Dibujar huellas, copas, eje y secciones sobre la planta"><input type="checkbox" id="showGeo" checked> geometrías</label> <span class="muted" id="planInfo"></span></span></div><canvas id="plan"></canvas></div>
+      <div class="pane"><div class="ptitle">3D <span class="seg mini" role="group"><button id="m3all" class="on">Nube</button><button id="m3sel">Selección</button><button id="m3prof">Corredor</button></span></div>
         <div id="v3d" class="v3d"><div id="box3" class="box3" hidden></div><div class="hint3">Arrastrar = orbitar · clic der. = desplazar · rueda = zoom · clic = punto · <b>Shift + arrastrar</b> = seleccionar</div></div>
-        <div class="bar small"><span>Exag. vertical <input id="exag" type="range" min="1" max="5" step="0.5" value="1"> <b id="exagv">×1</b></span><span>Tamaño <input id="size3" type="range" min="1" max="8" step="1" value="3"></span><button class="alt" id="fit3">Encuadrar 3D</button></div>
+        <div class="bar small">
+          <span>Exag. <input id="exag" type="range" min="1" max="5" step="0.5" value="1"> <b id="exagv">×1</b></span><span>Tamaño <input id="size3" type="range" min="1" max="8" step="1" value="3"></span>
+          <label class="chk" title="Eye-Dome Lighting: realza formas sin normales"><input type="checkbox" id="edl" checked> EDL</label>
+          <span class="seg mini" role="group" aria-label="Vistas"><button data-v="top" title="Planta">⬒</button><button data-v="N" title="Desde el sur mirando al norte">N</button><button data-v="E" title="Desde el oeste mirando al este">E</button><button data-v="iso" title="Isométrica">Iso</button></span>
+          <button class="alt mini" id="fit3">Encuadrar</button><button class="alt mini" id="shot3" title="Guardar imagen PNG">PNG</button>
+        </div>
       </div>
     </div>
     <div id="info" class="info">Rueda = zoom · arrastrar = mover · clic = seleccionar un punto</div>
@@ -130,9 +215,41 @@
   </section>
 
   <section class="card">
-    <h3>4 · Perfil</h3>
-    <div class="bar"><span>Ancho de perfil (m) <input id="pw" type="number" value="4" step="1" min="0.5" style="width:64px"></span><span class="muted">En el perfil: arrastra un rectángulo para seleccionar · clic = un punto · Shift = sumar</span></div>
-    <canvas id="prof"></canvas>
+    <h3>4 · Perfiles y planos</h3>
+    <div class="tabs" role="tablist"><button data-pt="ab" class="on">Corte rápido A-B</button><button data-pt="long">Perfil longitudinal</button><button data-pt="trans">Perfiles transversales</button></div>
+    <div class="ptab on" id="pt-ab">
+      <div class="bar"><span>Ancho de corte (m) <input id="pw" type="number" value="4" step="1" min="0.5" style="width:64px"></span><span class="muted">Herramienta "Corte A-B" en la planta · aquí: arrastra un rectángulo para seleccionar · clic = un punto · Shift = sumar</span></div>
+      <canvas id="prof"></canvas>
+    </div>
+    <div class="ptab" id="pt-long">
+      <div class="bar">
+        <button id="ejeDraw" class="alt mini">Trazar eje</button><button id="ejeClear" class="alt mini">Borrar eje</button>
+        <span>Corredor (m) <input id="lW" type="number" value="6" step="1" min="0.5"></span>
+        <span>Estaciones cada (m) <input id="lStep" type="number" value="10" step="1" min="0.5"></span>
+        <span>Terreno <select id="lGround"><option value="2,40">Suelo + fondo</option><option value="2">Suelo (2)</option><option value="40">Fondo (40)</option></select></span>
+        <span>Exag. vertical <select id="lExag"><option value="0">auto</option><option value="1">×1</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option><option value="20">×20</option></select></span>
+        <label class="chk"><input type="checkbox" id="lPts" checked> Puntos</label>
+        <label class="chk"><input type="checkbox" id="lSurf"> Superficie (MDS)</label>
+      </div>
+      <div class="bar">
+        <button id="rasEdit" class="alt mini" title="Clic en el perfil = agregar vértice de rasante · clic derecho = quitar el más cercano">✎ Editar rasante</button><button id="rasClear" class="alt mini">Borrar rasante</button>
+        <span id="lInfo" class="muted"></span>
+      </div>
+      <canvas id="plong"></canvas>
+      <div class="row"><button id="lPng" class="alt">Plano PNG</button><button id="lDxf" class="alt">Plano DXF</button><button id="lCsv" class="alt">Estaciones CSV</button><button id="lXml" class="alt">LandXML (eje + perfil)</button></div>
+    </div>
+    <div class="ptab" id="pt-trans">
+      <div class="bar">
+        <span>Cada (m) <input id="tInt" type="number" value="20" step="5" min="1"></span>
+        <span>Semiancho (m) <input id="tHalf" type="number" value="15" step="1" min="1"></span>
+        <span>Espesor (m) <input id="tTh" type="number" value="1" step="0.5" min="0.2"></span>
+        <button id="tGen" class="alt mini">Generar</button>
+        <button id="tPrev" class="alt mini">◀</button><b id="tLbl" class="mono">—</b><button id="tNext" class="alt mini">▶</button>
+        <span id="tInfo" class="muted"></span>
+      </div>
+      <canvas id="ptrans"></canvas>
+      <div class="row"><button id="tDxf" class="alt">Lámina DXF (todas)</button><button id="tCsv" class="alt">Secciones CSV</button><button id="tPng" class="alt">PNG</button></div>
+    </div>
   </section>
 </div>
 </div>
@@ -145,13 +262,15 @@
       <a href="https://ayam-arias.github.io" target="_blank" rel="noopener">ayam-arias.github.io</a>
       <a href="https://www.linkedin.com/in/ian-arias" target="_blank" rel="noopener">LinkedIn</a>
       <a href="https://www.instagram.com/_geoia.n" target="_blank" rel="noopener">Instagram @_geoia.n</a>
-      <a href="https://github.com/ayam-arias" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/ayam-arias/clasificador-lidar" target="_blank" rel="noopener">Código en GitHub</a>
+      <a href="https://ayam-arias.github.io/visor-bim/" target="_blank" rel="noopener">Visor BIM</a>
       <a href="mailto:ian.arias.carrasco@gmail.com">ian.arias.carrasco@gmail.com</a>
     </div>
-    <p class="fnote">Todo el procesamiento ocurre en tu navegador: los archivos no se suben a ningún servidor. Clases según ASPRS (2019). Algoritmo de suelo basado en Axelsson (2000), simplificado con fines docentes; valida los resultados antes de usarlos en producción. Usa <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT) y <a href="https://github.com/hobuinc/laz-perf" target="_blank" rel="noopener">laz-perf</a> (Apache-2.0). © 2026 Ian Arias Carrasco · GeoIAN · Código abierto (MIT).</p>
+    <p class="fnote">Todo el procesamiento ocurre en tu navegador (o en tu propio PC con el motor local): los archivos no se suben a ningún servidor. Clases según ASPRS (2019), incluido el perfil topobatimétrico. Suelo basado en Axelsson (2000); filtro SOR (Rusu et al., 2008); rasgos geométricos por PCA (Weinmann et al., 2015); árboles por cuencas con ventana variable (Popescu y Wynne, 2004); EDL (Boucheny, 2009). Algoritmos simplificados con fines docentes: valida los resultados antes de usarlos en producción. Usa <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT) y <a href="https://github.com/hobuinc/laz-perf" target="_blank" rel="noopener">laz-perf</a> (Apache-2.0). © 2026 Ian Arias Carrasco · GeoIAN · Código abierto (MIT).</p>
   </div>
 </footer>
 <div id="msg" role="status"></div>
+<script src="js/ecosistema.js"></script>
 <script src="js/lasio.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

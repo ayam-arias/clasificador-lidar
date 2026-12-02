@@ -1,9 +1,9 @@
-/* GeoIAN · Clasificador LiDAR — visor 3D (three.js) con selección y picking */
+/* GeoIAN · Clasificador LiDAR — visor 3D (three.js) con selección, picking, EDL, vistas y capas vectoriales */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 
 export function createViewer(host, api) {
-  const renderer = new THREE.WebGLRenderer({ antialias: false });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   host.prepend(renderer.domElement);
   const scene = new THREE.Scene();
@@ -21,7 +21,43 @@ export function createViewer(host, api) {
   const box = host.querySelector('.box3');
 
   function bg() { const c = getComputedStyle(document.documentElement).getPropertyValue('--cv').trim() || '#F7F9FB'; scene.background = new THREE.Color(c); }
-  function render() { renderer.render(scene, camera); }
+  // ---- Eye-Dome Lighting (Boucheny, 2009): sombreado por discontinuidad de profundidad, sin normales
+  let edl = false, edlStr = 1.0;
+  const rt = new THREE.WebGLRenderTarget(4, 4, { depthTexture: new THREE.DepthTexture(4, 4), samples: 0 });
+  rt.depthTexture.type = THREE.UnsignedIntType;
+  const edlMat = new THREE.ShaderMaterial({
+    uniforms: { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, near: { value: 0.1 }, far: { value: 1000 }, px: { value: new THREE.Vector2(1, 1) }, str: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D tColor; uniform sampler2D tDepth; uniform float near; uniform float far; uniform vec2 px; uniform float str; varying vec2 vUv;
+      float lz(vec2 uv){ float d = texture2D(tDepth, uv).x; if (d >= 1.0) return -1.0; float z = (near * far) / (far - d * (far - near)); return log2(z); }
+      void main(){ vec4 c = texture2D(tColor, vUv); float z0 = lz(vUv); if (z0 < 0.0) { gl_FragColor = c; return; }
+        float r = 0.0; vec2 o[8]; o[0]=vec2(1.,0.);o[1]=vec2(-1.,0.);o[2]=vec2(0.,1.);o[3]=vec2(0.,-1.);o[4]=vec2(.7,.7);o[5]=vec2(-.7,.7);o[6]=vec2(.7,-.7);o[7]=vec2(-.7,-.7);
+        for (int i = 0; i < 8; i++) { float z = lz(vUv + o[i] * px * 1.6); r += z < 0.0 ? 0.0 : max(0.0, z0 - z); }
+        float sh = exp(-r * 300.0 * str * 0.01 * 8.0); gl_FragColor = vec4(c.rgb * sh, 1.0); }`,
+    depthTest: false, depthWrite: false
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), edlMat), qScene = new THREE.Scene(), qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); qScene.add(quad);
+  function render() {
+    if (!edl) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
+    if (rt.width !== sz.x || rt.height !== sz.y) { rt.setSize(sz.x, sz.y); }
+    renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+    edlMat.uniforms.near.value = camera.near; edlMat.uniforms.far.value = camera.far; edlMat.uniforms.px.value.set(1 / sz.x, 1 / sz.y); edlMat.uniforms.str.value = edlStr;
+    renderer.render(qScene, qCam);
+  }
+  // ---- capas vectoriales (eje, perfiles, huellas) en coordenadas del proyecto
+  const overlay = new THREE.Group(); scene.add(overlay); let ovData = [];
+  function buildOverlay() {
+    overlay.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); }); overlay.clear();
+    for (const L of ovData) {
+      if (L.pts.length < 2) continue;
+      const a = new Float32Array(L.pts.length * 3); L.pts.forEach((p, k) => { a[3 * k] = p[0] - center[0]; a[3 * k + 1] = p[1] - center[1]; a[3 * k + 2] = ((p[2] ?? center[2]) - center[2]) * exag; });
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3));
+      const ln = new THREE.Line(g, new THREE.LineBasicMaterial({ color: L.color || 0xE8772A, depthTest: !L.onTop, transparent: true, opacity: L.opacity ?? 1 }));
+      if (L.closed) { ln.geometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from([...a, a[0], a[1], a[2]]), 3)); }
+      ln.renderOrder = 5; overlay.add(ln);
+    }
+  }
   controls.addEventListener('change', render);
 
   function resize() {
@@ -54,7 +90,7 @@ export function createViewer(host, api) {
     if (!idx.length) { x0 = y0 = z0 = x1 = y1 = z1 = 0; }
     if (!keepView) { center = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]; radius = Math.max(1, Math.hypot(x1 - x0, y1 - y0, (z1 - z0) * exag) / 2); }
     col = null;
-    buildPositions(); refreshColors();
+    buildPositions(); buildOverlay(); refreshColors();
     if (!keepView) fit();
   }
   function fit() {
@@ -64,7 +100,18 @@ export function createViewer(host, api) {
     camera.near = r / 2000; camera.far = r * 40; camera.updateProjectionMatrix();
     controls.update(); render();
   }
-  function setExag(e) { exag = e; if (idx.length) { buildPositions(); render(); } }
+  function setExag(e) { exag = e; if (idx.length) { buildPositions(); buildOverlay(); render(); } }
+  function setLines(list) { ovData = list || []; buildOverlay(); render(); }
+  function setEDL(on, s) { edl = !!on; if (s != null) edlStr = s; render(); }
+  function view(kind) {
+    const r = radius; controls.target.set(0, 0, 0);
+    if (kind === 'top') camera.position.set(0, -r * 0.002, r * 2.2);
+    else if (kind === 'N') camera.position.set(0, -r * 2.2, r * 0.25);
+    else if (kind === 'E') camera.position.set(-r * 2.2, 0, r * 0.25);
+    else camera.position.set(r * 0.9, -r * 1.6, r * 1.1);
+    camera.near = r / 2000; camera.far = r * 40; camera.updateProjectionMatrix(); controls.update(); render();
+  }
+  function shot() { render(); return renderer.domElement.toDataURL('image/png'); }
   function setSize(s) { mat.size = s; render(); }
 
   // ---- proyección a pantalla
@@ -106,5 +153,5 @@ export function createViewer(host, api) {
     }
   });
   bg();
-  return { setIndices, refreshColors, setExag, setSize, fit, resize, bg: () => { bg(); render(); }, count: () => idx.length };
+  return { setIndices, refreshColors, setExag, setSize, fit, resize, setLines, setEDL, view, shot, bg: () => { bg(); render(); }, count: () => idx.length };
 }
