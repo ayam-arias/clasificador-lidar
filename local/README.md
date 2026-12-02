@@ -16,6 +16,7 @@ En la barra superior verás **"Motor local · GPU NVIDIA …"**. Marca *Procesar
 |---|---|
 | `servidor_geoian.py` | Sirve los visualizadores (carpetas hermanas) y la API `/api/estado` y `/api/clasificar`. Si un visor no está clonado, redirige a GitHub Pages. |
 | `motor_gpu.py` | Clasificación vectorizada (mismo código en GPU o CPU): aéreo con filtro morfológico progresivo (Zhang et al., 2003), batimetría (40/41/43) y terrestre/SLAM por PCA por vóxel (Weinmann et al., 2015). |
+| `entrenar_modelo.py` | Entrena un bosque aleatorio (scikit-learn, todos los núcleos) con nubes ya clasificadas y lo guarda en el mismo `.json` que usa el navegador; también aplica un modelo a nubes nuevas (`aplicar`). |
 | `geoian_lidar.py` | Procesamiento por lotes sin navegador: `python geoian_lidar.py C:\vuelos\*.laz --modo als`. Escribe LAS conservando atributos. |
 | `iniciar_local.bat` / `clonar_ecosistema.bat` | Lanzadores para Windows. |
 

@@ -19,7 +19,7 @@
     <a class="brand" href="https://ayam-arias.github.io" title="GeoIAN · Ian Arias Carrasco"><img src="img/geoian-logo-dark.svg" alt="GeoIAN" width="190" height="54"></a>
     <div class="ttl">
       <h1>Clasificador LiDAR</h1>
-      <p>Clasificación, segmentación y planos de nubes de puntos · Aéreo · Batimetría · Terrestre/SLAM</p>
+      <p>Clasificación con IA, segmentación y planos de nubes de puntos · Aéreo · Batimetría · SLAM · Red eléctrica</p>
     </div>
     <nav class="links" aria-label="Enlaces GeoIAN">
       <a href="https://ayam-arias.github.io" target="_blank" rel="noopener" title="Sitio web"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg></a>
@@ -37,7 +37,7 @@
   <div class="in">
     <span class="lbl">Módulo</span>
     <div class="seg big" role="tablist" aria-label="Tipo de levantamiento">
-      <button data-mod="als" class="on" title="LiDAR aerotransportado (avión o dron)">✈ LiDAR aéreo</button><button data-mod="bati" title="LiDAR topobatimétrico (láser verde): agua, fondo y objetos sumergidos">🌊 Batimetría</button><button data-mod="tls" title="Escáner terrestre (TLS), móvil (MLS) o mochila / SLAM">🛰 Terrestre / SLAM</button>
+      <button data-mod="als" class="on" title="LiDAR aerotransportado (avión o dron)">✈ LiDAR aéreo</button><button data-mod="bati" title="LiDAR topobatimétrico (láser verde): agua, fondo y objetos sumergidos">🌊 Batimetría</button><button data-mod="tls" title="Escáner terrestre (TLS), móvil (MLS) o mochila / SLAM">🛰 Terrestre / SLAM</button><button data-mod="red" title="Líneas eléctricas: torres, conductores, cables de guardia y distancias de seguridad (estilo LiPowerline)">⚡ Red eléctrica</button>
     </div>
     <span id="modDesc" class="mdesc"></span>
     <span id="engine" class="engine" title="Dónde se ejecuta la clasificación">Motor: navegador</span>
@@ -68,7 +68,7 @@
 
   <section class="card">
     <h3>1 · Clasificación automática</h3>
-    <div class="prm" data-mods="als bati">
+    <div class="prm" data-mods="als bati red">
       <div class="sec"><span data-mods="bati">Zona terrestre · </span>Etapa 1 · Ruido</div>
       <span>Radio de búsqueda 3D (m)</span><input id="ruidoR" type="number" step="0.5" min="0.5">
       <div class="h">Punto sin ningún vecino en este radio = ruido (7 bajo / 18 alto).</div>
@@ -139,6 +139,48 @@
     <div class="objlist" id="objList"></div>
   </section>
 
+  <section class="card" id="cardRed">
+    <h3>8 · Red eléctrica · cables y torres</h3>
+    <div class="prm">
+      <div class="sec">Torres (15)</div>
+      <span>Altura mínima de torre (m)</span><input id="pTorreH" type="number" step="1" min="5" value="15">
+      <span>Huella máxima (m)</span><input id="pHuella" type="number" step="1" min="4" value="16">
+      <div class="sec">Conductores (14) y cable de guardia</div>
+      <span>Altura mínima sobre suelo (m)</span><input id="pCableH" type="number" step="0.5" min="1" value="4">
+      <span>Linealidad mínima</span><input id="pLin" type="number" step="0.05" min="0.4" max="0.98" value="0.7">
+      <span>Semiancho del corredor (m)</span><input id="pCorr" type="number" step="1" min="2" value="14">
+      <span>Tolerancia vertical (m)</span><input id="pTolZ" type="number" step="0.05" min="0.1" value="0.35">
+      <span>Cable de guardia como</span><select id="pGuard"><option value="13">13 Protección de cable</option><option value="14">14 Conductor</option></select>
+      <div class="sec">Distancias de seguridad</div>
+      <span>Crítico bajo (m)</span><input id="pDist1" type="number" step="0.5" min="0.5" value="3">
+      <span>Alerta bajo (m)</span><input id="pDist2" type="number" step="0.5" min="1" value="6">
+      <div class="h">Torres por continuidad vertical y verificación de cables en su parte alta; conductores por RANSAC de parábola en cada vano; distancia 3D de vegetación y edificios a cada conductor. Ajusta las distancias a la norma aplicable (en Chile, NSEG 5 E.n. 71 y la franja de servidumbre de cada proyecto).</div>
+    </div>
+    <div class="row"><button id="redRun" disabled>Extraer red eléctrica</button><button id="redCsv" class="alt" disabled>Informe CSV</button></div>
+    <div id="redSum" class="segsum"></div>
+    <div class="objlist" id="redList"></div>
+  </section>
+
+  <section class="card" id="cardIA">
+    <h3>9 · Entrenamiento con IA</h3>
+    <div class="h">Bosque aleatorio con rasgos geométricos multiescala (como el entrenamiento de LiDAR360 o TerraScan). Entrena con una nube bien clasificada y aplica el modelo a nubes nuevas del mismo sensor y densidad.</div>
+    <div class="prm">
+      <span>Etiquetas para entrenar</span><select id="iaSrc"><option value="cls">Clasificación actual (auto + manual)</option><option value="ref">Clasificación original / referencia</option></select>
+      <span>Árboles</span><input id="iaTrees" type="number" step="10" min="5" max="200" value="40">
+      <span>Profundidad máxima</span><input id="iaDepth" type="number" step="1" min="4" max="30" value="18">
+      <span>Muestras por clase</span><input id="iaPer" type="number" step="1000" min="200" value="4000">
+      <span>Teselas de prueba (%)</span><input id="iaTest" type="number" step="5" min="0" max="60" value="30">
+      <span>Lado de tesela (m)</span><input id="iaTile" type="number" step="10" min="10" value="50">
+      <label class="chk"><input type="checkbox" id="iaSmooth" checked> Regularización espacial (voto de vecinos 1 m)</label>
+    </div>
+    <div class="row"><button id="iaTrain" disabled>Entrenar modelo</button><button id="iaApply" class="alt" disabled>Aplicar modelo</button></div>
+    <div class="row"><button id="iaSave" class="alt" disabled>Guardar modelo .json</button><label class="btn alt" id="iaLoadL"><input type="file" id="iaLoad" accept=".json" hidden>Cargar modelo</label></div>
+    <div id="iaInfo" class="finfo">Sin modelo.</div>
+    <div class="sub">Evaluación (mIoU · F1)</div>
+    <div class="row"><button id="evRun" class="alt" disabled>Evaluar contra la referencia</button><button id="evCsv" class="alt" disabled>Métricas CSV</button></div>
+    <div id="evBox" class="segsum"></div>
+  </section>
+
   <section class="card">
     <h3>7 · Exportar</h3>
     <div class="sub">Nube clasificada</div>
@@ -177,7 +219,7 @@
       <div class="seg" role="group" aria-label="Herramienta">
         <button id="tNav" class="on" title="Arrastrar = mover · rueda = zoom · clic = seleccionar un punto">Navegar</button><button id="tProf" title="Corte rápido: clic en A y clic en B">Corte A-B</button><button id="tEje" title="Eje para perfil longitudinal: clic en cada vértice · doble clic o Enter = terminar">Eje</button><button id="tMed" title="Medir distancias y áreas: clic en cada vértice · doble clic = cerrar el área">Medir</button><button id="tRect" title="Arrastra un rectángulo (Shift = sumar)">Rectángulo</button><button id="tLasso" title="Dibuja a mano alzada (Shift = sumar)">Lazo</button>
       </div>
-      <span>Color <select id="colorBy"><option value="c">Clase</option><option value="z">Cota</option><option value="sh">Cota sombreada</option><option value="i">Intensidad</option><option value="rgb">RGB</option><option value="rn">N° de retorno</option><option value="hag">Altura s/ suelo</option><option value="prof">Profundidad</option><option value="seg">Objeto (segmento)</option></select></span>
+      <span>Color <select id="colorBy"><option value="c">Clase</option><option value="z">Cota</option><option value="sh">Cota sombreada</option><option value="i">Intensidad</option><option value="rgb">RGB</option><option value="rn">N° de retorno</option><option value="hag">Altura s/ suelo</option><option value="prof">Profundidad</option><option value="seg">Objeto (segmento)</option><option value="dist">Distancia a conductor</option><option value="conf">Confianza IA</option></select></span>
       <span>Punto <select id="psize"><option value="0">auto</option><option value="1">1 px</option><option value="2">2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></span>
       <button class="alt" id="fit">Encuadrar</button>
     </div>

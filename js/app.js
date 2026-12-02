@@ -42,7 +42,8 @@ const segCol = id => { if (!id) return pack(120, 128, 140); const h = (id * 137.
 const MODS = {
   als: { demo: 'Cargar demo "Los Aromos" (aéreo)', desc: 'Avión o dron: ruido, suelo, vegetación por altura y edificación por planaridad.', seg: [6, 15, 14, 17, 5], ground: '2' },
   bati: { demo: 'Cargar demo "Laguna" (topobatimetría)', desc: 'Láser verde: lámina de agua (41), fondo (40), objetos sumergidos (43), isóbatas y cuerpos de agua.', seg: [6, 17, 43, 5], ground: '2,40' },
-  tls: { demo: 'Cargar demo "Calle" (escaneo móvil / SLAM)', desc: 'TLS, MLS o mochila SLAM: filtro SOR, piso, muros, cielos, postes y vegetación por PCA local.', seg: [65, 64, 19, 5, 6], ground: '2' }
+  tls: { demo: 'Cargar demo "Calle" (escaneo móvil / SLAM)', desc: 'TLS, MLS o mochila SLAM: filtro SOR, piso, muros, cielos, postes y vegetación por PCA local.', seg: [65, 64, 19, 5, 6], ground: '2' },
+  red: { demo: 'Cargar demo "Línea 2×220 kV"', desc: 'Líneas eléctricas: torres (15), conductores (14), cable de guardia, flechas y distancias de seguridad a la vegetación.', seg: [6, 5], ground: '2' }
 };
 let mod = 'als';
 
@@ -55,6 +56,7 @@ let zlo = 0, zhi = 1, ilo = 0, ihi = 1, hagHi = 30, profHi = 10, zc0 = -Infinity
 let seg = null, segs = [], feats = [];
 let eje = null, ejeTmp = null, med = null, LP = null, pvi = [], secs = [], secK = 0, rasEdit = false;
 let worker = null, busy = false, engine = null;
+let red = null, plFeats = [], dist = null, conf = null, model = null, lastMetrics = null;
 const PRM = { als: ['ruidoR', 'celda', 'dz', 'hBaja', 'hMedia', 'hAlta', 'edifH', 'edifR', 'edifRMS'], bati: ['bCelda', 'bTol', 'bProfMin', 'bDzFondo', 'bObjH'], tls: ['tSorK', 'tSorS', 'tCelda', 'tDz', 'tR', 'tPlan', 'tLin', 'tHTecho'] };
 const DEF = { ruidoR: 3.0, celda: 10, dz: 0.5, hBaja: 0.2, hMedia: 1.0, hAlta: 3.0, edifH: 2.0, edifR: 2.5, edifRMS: 0.25, bCelda: 4, bTol: 0.15, bProfMin: 0.3, bDzFondo: 0.35, bObjH: 0.6, tSorK: 8, tSorS: 2.5, tCelda: 3, tDz: 0.15, tR: 0.35, tPlan: 0.45, tLin: 0.75, tHTecho: 2.2 };
 function setDef() { Object.values(PRM).flat().forEach(k => $(k).value = DEF[k]); $('bNivel').value = ''; $('bRefr').checked = false; } setDef(); $('dflt').onclick = setDef;
@@ -64,7 +66,7 @@ function toast(m, ms) { const d = $('msg'); d.textContent = m; d.style.display =
 const stamp = () => new Date().toLocaleString('es-CL');
 const addLog = s => logLines.push('[' + stamp() + '] ' + s);
 function busyOn(t) { busy = true; $('pbar').hidden = false; $('ptxt').textContent = t; $('run').disabled = true; $('segRun').disabled = true; }
-function busyOff() { busy = false; $('pbar').hidden = true; $('run').disabled = !D; $('segRun').disabled = !D || !ran && !(cls && cls.some(v => v > 1)); }
+function busyOff() { busy = false; $('pbar').hidden = true; $('run').disabled = !D; const hasCls = !!(cls && cls.some(v => v > 1)); $('segRun').disabled = !D || !ran && !hasCls; $('redRun').disabled = !D || !hasCls; $('iaTrain').disabled = !D || !hasCls && !(D && D.ref); $('iaApply').disabled = !D || !model; $('evRun').disabled = !D || !D.ref; }
 
 // ---------- Tema
 (function () {
@@ -80,7 +82,7 @@ function setMod(m, silent) {
   document.querySelectorAll('.modbar [data-mod]').forEach(b => b.classList.toggle('on', b.dataset.mod === m));
   $('demo').textContent = MODS[m].demo; $('modDesc').textContent = MODS[m].desc; $('lGround').value = MODS[m].ground;
   try { history.replaceState(null, '', '#' + m); } catch (e) {}
-  if (!silent && D) toast('Módulo ' + { als: 'LiDAR aéreo', bati: 'Batimetría', tls: 'Terrestre / SLAM' }[m] + ': ajusta los parámetros y ejecuta la clasificación');
+  if (!silent && D) toast('Módulo ' + { als: 'LiDAR aéreo', bati: 'Batimetría', tls: 'Terrestre / SLAM', red: 'Red eléctrica' }[m] + ': ajusta los parámetros y ejecuta la clasificación');
 }
 document.querySelectorAll('.modbar [data-mod]').forEach(b => b.onclick = () => setMod(b.dataset.mod));
 
@@ -152,8 +154,8 @@ async function loadDemo() {
       d = { n, X: Float64Array.from(j.E), Y: Float64Array.from(j.N), Z: Float64Array.from(j.Z), C: Uint8Array.from(j.C), meta: { source: 'DEMO', total: n, stride: 1, n, epsg: j.epsg, hasRGB: false, hasI: false }, name: 'LosAromos', P0: j.P0, nombre: j.nombre };
     } else {
       await new Promise(r => setTimeout(r, 30));
-      const A = await analysisLib(); const j = mod === 'bati' ? A.demoBathy() : A.demoTLS(); const n = j.X.length;
-      d = { n, X: j.X, Y: j.Y, Z: j.Z, C: j.C, meta: { source: 'DEMO', total: n, stride: 1, n, epsg: j.epsg, hasRGB: false, hasI: false }, name: mod === 'bati' ? 'Laguna' : 'Calle', nombre: j.nombre };
+      const A = await analysisLib(); const j = mod === 'bati' ? A.demoBathy() : mod === 'red' ? window.GeoPowerline.demo() : A.demoTLS(); const n = j.X.length;
+      d = { n, X: j.X, Y: j.Y, Z: j.Z, C: j.C, meta: { source: 'DEMO', total: n, stride: 1, n, epsg: j.epsg, hasRGB: false, hasI: false }, name: { bati: 'Laguna', red: 'Linea220kV', tls: 'Calle' }[mod], nombre: j.nombre };
     }
     Object.assign(d, { I: null, RGB: null, RN: null, P: null, recs: null, headerBytes: null, evlr: null, epsg: d.meta.epsg, ref: d.C, refLabel: 'Concordancia con la nube de referencia (verdad de terreno de la demo)' });
     setData(d, new Uint8Array(d.n));
@@ -164,17 +166,17 @@ async function loadDemo() {
 }
 let _A = null; async function analysisLib() { // carga perezosa de analysis.js en el hilo principal (demos)
   if (_A) return _A;
-  await new Promise((res, rej) => { for (const f of ['js/classify.js', 'js/analysis.js']) { if (document.querySelector('script[src="' + f + '"]')) continue; const s = document.createElement('script'); s.src = f; s.async = false; s.onload = () => { if (f.endsWith('analysis.js')) res(); }; s.onerror = rej; document.head.appendChild(s); } if (window.GeoAnalysis) res(); });
+  await new Promise((res, rej) => { for (const f of ['js/classify.js', 'js/analysis.js', 'js/powerline.js']) { if (document.querySelector('script[src="' + f + '"]')) continue; const s = document.createElement('script'); s.src = f; s.async = false; s.onload = () => { if (f.endsWith('powerline.js')) res(); }; s.onerror = rej; document.head.appendChild(s); } if (window.GeoPowerline) res(); });
   return (_A = window.GeoAnalysis);
 }
 function setData(d, c) {
   D = d; cls = c; hag = null; prof = null; water = null; ran = false; manual = 0; undo = []; logLines = []; shade = null;
-  seg = null; segs = []; feats = []; eje = null; ejeTmp = null; med = null; LP = null; pvi = []; secs = []; secK = 0;
+  seg = null; segs = []; feats = []; red = null; plFeats = []; dist = null; conf = null; lastMetrics = null; $('redSum').innerHTML = ''; $('redList').innerHTML = ''; $('evBox').innerHTML = ''; $('redCsv').disabled = true; $('evCsv').disabled = true; eje = null; ejeTmp = null; med = null; LP = null; pvi = []; secs = []; secK = 0;
   sel = new Uint8Array(d.n); selN = 0;
   computeOrder();
   if (d.I) { const s = Array.from(d.I.filter((_, i) => i % Math.max(1, Math.floor(d.n / 50000)) === 0)).sort((a, b) => a - b); ilo = s[Math.floor(s.length * 0.02)] || 0; ihi = s[Math.floor(s.length * 0.98)] || 1; if (ihi <= ilo) ihi = ilo + 1; }
   $('colorBy').value = d.RGB && !cls.some(v => v > 1) ? 'rgb' : (cls.some(v => v > 1) ? 'c' : 'z');
-  const dis = { i: !d.I, rgb: !d.RGB, rn: !d.RN, hag: true, prof: true, seg: true }; Object.entries(dis).forEach(([k, v]) => $('colorBy').querySelector('[value=' + k + ']').disabled = v);
+  const dis = { i: !d.I, rgb: !d.RGB, rn: !d.RN, hag: true, prof: true, seg: true, dist: true, conf: true }; Object.entries(dis).forEach(([k, v]) => $('colorBy').querySelector('[value=' + k + ']').disabled = v);
   for (let k = 0; k < 256; k++) vis[k] = true;
   sec = null; secTmp = []; setTool('nav'); zReset(true);
   $('run').disabled = false; $('segClear').disabled = true; $('log').textContent = 'Lista para clasificar. Ajusta parámetros y presiona "Ejecutar clasificación".';
@@ -228,10 +230,14 @@ function colorOf(i) {
   if (m === 'hag' && hag) { let t = hag[i] / hagHi; t = t < 0 ? 0 : t > 1 ? 1 : t; return HLUT[(t * 255) | 0]; }
   if (m === 'prof' && prof) { const p = prof[i]; if (!(p > 0)) return isNaN(p) ? pack(200, 200, 200) : PLUT[0]; let t = p / profHi; t = t > 1 ? 1 : t; return PLUT[(t * 255) | 0]; }
   if (m === 'seg' && seg) return segCol(seg[i]);
+  if (m === 'dist' && dist) { const c = cls[i]; if (c === 14 || c === 13 || c === 15) return CCOL[c]; const v = dist[i]; if (!(v >= 0)) return pack(150, 158, 170); const d1 = +$('pDist1').value, d2 = +$('pDist2').value; return v < d1 ? pack(255, 77, 94) : v < d2 ? pack(255, 159, 67) : v < 2 * d2 ? pack(255, 213, 74) : pack(120, 198, 121); }
+  if (m === 'conf' && conf) { let t = (conf[i] - 0.4) / 0.6; t = t < 0 ? 0 : t > 1 ? 1 : t; return pack(Math.round(255 * (1 - t)), Math.round(80 + 140 * t), 70); }
   return CCOL[cls[i]];
 }
 function ramp() {
   const m = $('colorBy').value, el = $('rampLeg'); const r = { z: [ZST, fmtD(zlo, 1), fmtD(zhi, 1) + ' m'], sh: [ZST, fmtD(zlo, 1), fmtD(zhi, 1) + ' m'], hag: [[[0, [194, 162, 122]], [0.15, [168, 216, 110]], [0.45, [76, 175, 80]], [0.75, [30, 107, 46]], [1, [217, 68, 58]]], '0', fmtD(hagHi, 0) + ' m s/suelo'], prof: [[[0, [178, 235, 242]], [0.3, [79, 195, 247]], [0.65, [21, 101, 192]], [1, [13, 27, 82]]], '0', fmtD(profHi, 1) + ' m prof.'] }[m];
+  if (m === 'dist') { el.hidden = false; el.innerHTML = [['255,77,94', '< ' + $('pDist1').value + ' m crítico'], ['255,159,67', '< ' + $('pDist2').value + ' m alerta'], ['255,213,74', '< ' + (2 * $('pDist2').value) + ' m'], ['120,198,121', 'seguro']].map(([c, t]) => '<span class="sw" style="background:rgb(' + c + ')"></span>' + t).join(' '); return; }
+  if (m === 'conf') { el.hidden = false; el.innerHTML = 'baja <i style="background:linear-gradient(90deg,rgb(255,80,70),rgb(128,150,70),rgb(0,220,70))"></i> alta confianza'; return; }
   if (m === 'rn') { el.hidden = false; el.innerHTML = ['single:Único', 'first:Primero', 'mid:Intermedio', 'last:Último'].map(s => { const [k, t] = s.split(':'), c = RNCOL[k]; return '<span class="sw" style="background:rgb(' + (c & 255) + ',' + (c >> 8 & 255) + ',' + (c >> 16 & 255) + ')"></span>' + t; }).join(' '); return; }
   if (!r) { el.hidden = true; return; }
   el.hidden = false; el.innerHTML = r[1] + ' <i style="background:' + lutCss(r[0]) + '"></i> ' + r[2];
@@ -300,6 +306,14 @@ function drawNow() {
       else if (g.type === 'LineString') { cx.strokeStyle = f.layer === 'CABLES' ? '#21A9D8' : '#7E57C2'; cx.lineWidth = 2.5 * dpr; cx.beginPath(); g.coords.forEach((p, j) => { const [x, y] = W2S(p[0], p[1]); j ? cx.lineTo(x, y) : cx.moveTo(x, y); }); cx.stroke(); cx.lineWidth = 1.4 * dpr; }
       else if (f.layer === 'POSTES' || f.layer === 'TORRES') { const [x, y] = W2S(g.coords[0], g.coords[1]); cx.fillStyle = '#FFCA28'; cx.strokeStyle = '#5d4300'; cx.beginPath(); cx.arc(x, y, 4 * dpr, 0, 7); cx.fill(); cx.stroke(); }
       else if (f.layer === 'ARBOLES_CIMA') { const [x, y] = W2S(g.coords[0], g.coords[1]); cx.fillStyle = '#1b5e20'; cx.beginPath(); cx.moveTo(x, y - 4 * dpr); cx.lineTo(x + 3.5 * dpr, y + 3 * dpr); cx.lineTo(x - 3.5 * dpr, y + 3 * dpr); cx.fill(); }
+    }
+  }
+  if (D && $('showGeo').checked && plFeats.length) {
+    for (const f of plFeats) {
+      const g = f.geom;
+      if (g.type === 'LineString') { cx.strokeStyle = f.layer === 'CABLES_GUARDIA' ? '#80DEEA' : '#21A9D8'; cx.lineWidth = 1.6 * dpr; cx.beginPath(); g.coords.forEach((p, j) => { const [x, y] = W2S(p[0], p[1]); j ? cx.lineTo(x, y) : cx.moveTo(x, y); }); cx.stroke(); }
+      else if (f.layer === 'TORRES') { const [x, y] = W2S(g.coords[0], g.coords[1]); cx.fillStyle = '#E8772A'; cx.strokeStyle = '#fff'; cx.lineWidth = 1.5 * dpr; cx.fillRect(x - 5 * dpr, y - 5 * dpr, 10 * dpr, 10 * dpr); cx.strokeRect(x - 5 * dpr, y - 5 * dpr, 10 * dpr, 10 * dpr); cx.fillStyle = css('--txt'); cx.font = 'bold ' + (10.5 * dpr) + 'px Arial'; cx.fillText('T' + f.props.id, x + 7 * dpr, y - 6 * dpr); }
+      else if (f.layer === 'PELIGROS') { const [x, y] = W2S(g.coords[0], g.coords[1]); cx.strokeStyle = f.props.nivel === 'Crítico' ? '#ff4d5e' : '#ff9f43'; cx.lineWidth = 2.5 * dpr; cx.beginPath(); cx.arc(x, y, 9 * dpr, 0, 7); cx.stroke(); cx.fillStyle = cx.strokeStyle; cx.font = 'bold ' + (10 * dpr) + 'px Arial'; cx.fillText(fmtD(f.props.dist_min, 1) + ' m', x + 11 * dpr, y + 4 * dpr); }
     }
   }
   if (sec) {
@@ -421,7 +435,7 @@ function pickPlan(x, y, add) {
 function showPt(i) {
   const P = D.P ? D.P[i] : (D.P0 || 1) + i;
   $('info').textContent = 'Punto ' + P + ' · E ' + D.X[i].toFixed(3) + ' · N ' + D.Y[i].toFixed(3) + ' · Z ' + D.Z[i].toFixed(3) + ' · clase ' + cls[i] + ' ' + code(cls[i]) +
-    (D.I ? ' · I ' + D.I[i] : '') + (D.RN ? ' · retorno ' + (D.RN[i] & 15) + '/' + (D.RN[i] >> 4) : '') + (hag ? ' · HAG ' + hag[i].toFixed(2) + ' m' : '') + (prof && prof[i] > 0 ? ' · prof. ' + prof[i].toFixed(2) + ' m' : '') + (seg && seg[i] ? ' · objeto ' + seg[i] + ' (' + segs[seg[i] - 1].tipo + ')' : '');
+    (D.I ? ' · I ' + D.I[i] : '') + (D.RN ? ' · retorno ' + (D.RN[i] & 15) + '/' + (D.RN[i] >> 4) : '') + (hag ? ' · HAG ' + hag[i].toFixed(2) + ' m' : '') + (prof && prof[i] > 0 ? ' · prof. ' + prof[i].toFixed(2) + ' m' : '') + (dist && dist[i] >= 0 ? ' · dist. a conductor ' + dist[i].toFixed(2) + ' m' : '') + (conf ? ' · confianza IA ' + Math.round(conf[i] * 100) + ' %' : '') + (seg && seg[i] ? ' · objeto ' + seg[i] + ' (' + segs[seg[i] - 1].tipo + ')' : '');
 }
 
 // ---------- Selección y reclasificación
@@ -729,6 +743,7 @@ function upd3DLines() {
   if (D && eje && LP) L.push({ pts: LP.st.filter(p => isFinite(p.zt)).map(p => [p.x, p.y, p.zt + 0.15]), color: 0x1f5fa8, onTop: true });
   if (D && secs.length && $('showGeo').checked) secs.forEach((c, k) => { const pts = c.line.filter(q => isFinite(q.z)).map(q => [c.x + c.nx * q.o, c.y + c.ny * q.o, q.z + 0.1]); if (pts.length > 1) L.push({ pts, color: k === secK ? 0xE8772A : 0x21A9D8 }); });
   if (D && feats.length && $('showGeo').checked) feats.forEach(f => { if (f.layer === 'EDIFICACIONES') L.push({ pts: f.geom.coords[0].map(p => [p[0], p[1], f.props.z_techo + 0.2]), color: 0xff5a4f, closed: true }); else if (f.layer === 'CUERPOS_AGUA') L.push({ pts: f.geom.coords[0].map(p => [p[0], p[1], p[2]]), color: 0x1e88e5, closed: true }); });
+  if (D && plFeats.length) plFeats.forEach(f => { if (f.geom.type === 'LineString') L.push({ pts: f.geom.coords, color: f.layer === 'CABLES_GUARDIA' ? 0x80DEEA : 0x21A9D8, onTop: false }); });
   v3.setLines(L);
 }
 $('m3all').onclick = () => set3D('all'); $('m3sel').onclick = () => set3D('sel'); $('m3prof').onclick = () => set3D('prof');
@@ -741,8 +756,9 @@ function redrawAll(visChanged) { draw(); drawProf(); if (!D) return; if (visChan
 
 // ---------- Clasificación automática
 function readPrm() {
-  const keys = mod === 'als' ? PRM.als : mod === 'bati' ? PRM.als.concat(PRM.bati) : PRM.tls, prm = {};
+  const keys = mod === 'als' || mod === 'red' ? PRM.als : mod === 'bati' ? PRM.als.concat(PRM.bati) : PRM.tls, prm = {};
   for (const k of keys) { const v = parseFloat(String($(k).value).replace(',', '.')); if (!(v >= 0) || (k !== 'hBaja' && !(v > 0))) { toast('Revisa el parámetro ' + k); return null; } prm[k] = v; }
+  if (mod === 'red') Object.assign(prm, prmRed());
   if (mod === 'bati') { const nv = parseFloat(String($('bNivel').value).replace(',', '.')); prm.bNivel = isFinite(nv) ? nv : null; prm.bRefr = $('bRefr').checked; }
   return prm;
 }
@@ -752,12 +768,14 @@ $('run').onclick = async () => {
   if (manual > 0 && !confirm('La clasificación automática reemplaza todas las clases, incluidas tus ' + fmtN(manual) + ' ediciones manuales (puedes deshacerlo). ¿Continuar?')) return;
   busyOn('Clasificando ' + fmtN(D.n) + ' puntos…'); $('log').textContent = 'Procesando…';
   try {
-    const useLocal = engine && $('useGpu').checked, mode = mod === 'bati' ? 'bati' : mod === 'tls' ? 'tls' : 'als';
-    const r = useLocal ? await runLocal(mode, prm) : await runWorker({ type: 'classify', mode, X: D.X, Y: D.Y, Z: D.Z, prm: Object.assign({}, prm, { bNivel: prm.bNivel ?? NaN }) });
+    const useLocal = engine && $('useGpu').checked, mode = mod === 'bati' ? 'bati' : mod === 'tls' ? 'tls' : mod === 'red' ? 'red' : 'als';
+    let r;
+    if (useLocal) { r = await runLocal(mode === 'red' ? 'als' : mode, prm); if (mode === 'red') { const e = await runWorker({ type: 'powerline', X: D.X, Y: D.Y, Z: D.Z, cls: r.cls, hag: r.hag, prm }); r.cls = e.cls; r.log = r.log.concat(e.log); r.red = e; } }
+    else r = await runWorker({ type: 'classify', mode, X: D.X, Y: D.Y, Z: D.Z, prm: Object.assign({}, prm, { bNivel: prm.bNivel ?? NaN }) });
     undo.push({ all: cls, hag, prof, water, ran, Zold: r.Znew ? D.Z : null, zDirty: D.zDirty });
     cls = r.cls; hag = r.hag; prof = r.prof; water = r.water; ran = true; manual = 0;
     if (r.Znew) { D.Z = r.Znew; D.zDirty = true; computeOrder(); }
-    seg = null; segs = []; feats = []; shade = null; $('segSum').innerHTML = ''; $('objList').innerHTML = ''; $('segClear').disabled = true;
+    seg = null; segs = []; feats = []; shade = null; red = null; plFeats = []; dist = null; conf = null; $('redSum').innerHTML = ''; $('redList').innerHTML = ''; $('segSum').innerHTML = ''; $('objList').innerHTML = ''; $('segClear').disabled = true;
     hagHi = 30; if (hag) { const s = []; for (let i = 0; i < D.n; i += Math.max(1, Math.floor(D.n / 40000))) if (hag[i] > 0) s.push(hag[i]); s.sort((a, b) => a - b); hagHi = Math.max(3, s[Math.floor(s.length * 0.99)] || 30); }
     profHi = 10; if (prof) { let mx = 0; for (let i = 0; i < D.n; i++) if (prof[i] > mx) mx = prof[i]; profHi = Math.max(1, mx); }
     $('colorBy').querySelector('[value=hag]').disabled = !hag; $('colorBy').querySelector('[value=prof]').disabled = !prof; $('colorBy').querySelector('[value=seg]').disabled = true;
@@ -765,6 +783,7 @@ $('run').onclick = async () => {
     addLog('AUTO [' + mode + '] ' + JSON.stringify(prm) + ' | ' + r.log.join(' | '));
     if ($('colorBy').value !== 'c') $('colorBy').value = 'c';
     sel.fill(0); selN = 0;
+    if (r.red) applyRed(r.red);
     if (eje) { computeLong(); genTrans(); }
     buildLeg(); updSel(); ramp(); buildLayers(); redrawAll(true); upd3DLines(); toast('Clasificación automática terminada');
   } catch (e) { $('log').textContent = 'Error: ' + e.message; toast('Error: ' + e.message, 6000); console.error(e); }
@@ -799,10 +818,10 @@ function renderSegs() {
 }
 
 // ---------- Capas de geometría
-const LAYER_ES = { EDIFICACIONES: 'Edificaciones (huellas)', ARBOLES_CIMA: 'Árboles (cimas)', ARBOLES_COPA: 'Árboles (copas)', POSTES: 'Postes', TORRES: 'Torres', MUROS: 'Muros / fachadas', CABLES: 'Cables', CUERPOS_AGUA: 'Cuerpos de agua', OBJETOS_SUMERGIDOS: 'Objetos sumergidos', ESTRUCTURAS_ELEVADAS: 'Estructuras elevadas', PUENTES: 'Puentes', OBJETOS: 'Otros objetos', EJE: 'Eje (planta)', PERFIL_TERRENO: 'Perfil del terreno 3D', TRANSVERSALES: 'Perfiles transversales 3D' };
+const LAYER_ES = { EDIFICACIONES: 'Edificaciones (huellas)', ARBOLES_CIMA: 'Árboles (cimas)', ARBOLES_COPA: 'Árboles (copas)', POSTES: 'Postes', TORRES: 'Torres', MUROS: 'Muros / fachadas', CABLES: 'Cables', CUERPOS_AGUA: 'Cuerpos de agua', OBJETOS_SUMERGIDOS: 'Objetos sumergidos', ESTRUCTURAS_ELEVADAS: 'Estructuras elevadas', PUENTES: 'Puentes', OBJETOS: 'Otros objetos', TORRES: 'Torres de transmisión', CONDUCTORES: 'Conductores (catenarias 3D)', CABLES_GUARDIA: 'Cables de guardia', PELIGROS: 'Zonas de peligro (vegetación)', EJE: 'Eje (planta)', PERFIL_TERRENO: 'Perfil del terreno 3D', TRANSVERSALES: 'Perfiles transversales 3D' };
 let layerOn = {};
 function buildLayers() {
-  const cnt = {}; feats.forEach(f => cnt[f.layer] = (cnt[f.layer] || 0) + 1);
+  const cnt = {}; feats.concat(plFeats).forEach(f => cnt[f.layer] = (cnt[f.layer] || 0) + 1);
   if (eje) { cnt.EJE = 1; cnt.PERFIL_TERRENO = 1; } if (secs.length) cnt.TRANSVERSALES = secs.length;
   const ks = Object.keys(cnt);
   $('layers').innerHTML = ks.length ? ks.map(k => '<label class="chk"><input type="checkbox" data-l="' + k + '"' + (layerOn[k] !== false ? ' checked' : '') + '><b>' + (LAYER_ES[k] || k) + '</b> <span class="n">' + fmtN(cnt[k]) + '</span></label>').join('') : '<span class="muted">Segmenta objetos o traza un eje para habilitar capas. Las curvas de nivel se generan siempre desde el MDT.</span>';
@@ -826,7 +845,7 @@ function ejeFeats() {
 async function allFeats() {
   if (!D) { toast('Primero carga una nube'); return null; }
   busyOn('Preparando geometrías…');
-  try { const f = feats.filter(q => layerOn[q.layer] !== false).concat(ejeFeats(), await contourFeats()); if (!f.length) { toast('No hay geometrías: segmenta objetos, traza un eje o activa las curvas de nivel (requiere suelo clasificado)', 5000); return null; } return f; }
+  try { const f = feats.concat(plFeats).filter(q => layerOn[q.layer] !== false).concat(ejeFeats(), await contourFeats()); if (!f.length) { toast('No hay geometrías: segmenta objetos, traza un eje o activa las curvas de nivel (requiere suelo clasificado)', 5000); return null; } return f; }
   catch (e) { toast('Error: ' + e.message, 6000); return null; } finally { busyOff(); }
 }
 $('gGeo').onclick = async () => { const f = await allFeats(); if (f) save([G.geojson(f, D.meta.epsg, D.name)], D.name + '_geometrias.geojson', 'application/geo+json'); };
@@ -845,7 +864,7 @@ $('rMdt').onclick = () => rasterExport('mdt'); $('rMds').onclick = () => rasterE
 // ---------- Modelo LOD1 (.glb) y puente con el Visor BIM
 async function buildGLB() {
   if (!D) { toast('Primero carga una nube'); return null; }
-  if (!feats.length && !(cls && cls.some(v => v === 2 || v === 40))) { toast('Primero clasifica y segmenta (pasos 1 y 6)'); return null; }
+  if (!feats.length && !plFeats.length && !(cls && cls.some(v => v === 2 || v === 40))) { toast('Primero clasifica y segmenta (pasos 1 y 6)'); return null; }
   busyOn('Construyendo modelo 3D…');
   try {
     const b = D.meta.bounds, o = [Math.round((b[0] + b[3]) / 2), Math.round((b[1] + b[4]) / 2), Math.floor(b[2])];
@@ -860,6 +879,12 @@ async function buildGLB() {
       else if (f.layer === 'POSTES' || f.layer === 'TORRES') { const p = f.pole; add('LIDAR_POSTE_' + id, mb.cylinder(p.x, p.y, p.base, p.top, f.layer === 'TORRES' ? 0.8 : 0.12, 8).out(), [0.55, 0.55, 0.58], 'IfcColumn', Object.assign({ nombre: f.props.tipo + ' ' + id }, f.props)); }
       else if (f.layer === 'MUROS') { const [a, c] = f.geom.coords, L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, nx = -(c[1] - a[1]) / L * 0.15, ny = (c[0] - a[0]) / L * 0.15; add('LIDAR_MURO_' + id, mb.extrude([[a[0] + nx, a[1] + ny], [c[0] + nx, c[1] + ny], [c[0] - nx, c[1] - ny], [a[0] - nx, a[1] - ny]], f.wall.base, f.wall.top).out(), [0.8, 0.74, 0.66], 'IfcWall', Object.assign({ nombre: 'Muro ' + id }, f.props)); }
       else if (f.layer === 'CUERPOS_AGUA') { const z = f.props.z_superficie; add('LIDAR_AGUA_' + id, mb.extrude(f.geom.coords[0], z - 0.05, z).out(), [0.25, 0.55, 0.85], 'IfcGeographicElement', Object.assign({ nombre: 'Cuerpo de agua ' + id }, f.props)); }
+    }
+    for (const f of plFeats) {
+      const id = f.props.id;
+      if (f.layer === 'TORRES') { const [x, y, zb] = f.geom.coords; add('LIDAR_TORRE_' + id, G.meshBuilder(o).cone(x, y, zb, zb + f.props.altura, 3.2, 4).out(), [0.55, 0.57, 0.6], 'IfcColumn', Object.assign({ nombre: 'Torre ' + id }, f.props)); }
+      else if (f.layer === 'CONDUCTORES' || f.layer === 'CABLES_GUARDIA') { const mb = G.meshBuilder(o), c = f.geom.coords; for (let k = 0; k < c.length - 1; k++) { const a = c[k], b2 = c[k + 1], L = Math.hypot(b2[0] - a[0], b2[1] - a[1]) || 1, nx = -(b2[1] - a[1]) / L * 0.06, ny = (b2[0] - a[0]) / L * 0.06; mb.extrude([[a[0] + nx, a[1] + ny], [b2[0] + nx, b2[1] + ny], [b2[0] - nx, b2[1] - ny], [a[0] - nx, a[1] - ny]], Math.min(a[2], b2[2]) - 0.06, Math.max(a[2], b2[2]) + 0.06); }
+        add('LIDAR_CABLE_' + id, mb.out(), f.layer === 'CABLES_GUARDIA' ? [0.5, 0.85, 0.9] : [0.13, 0.66, 0.85], 'IfcCableSegment', Object.assign({ nombre: (f.layer === 'CABLES_GUARDIA' ? 'Cable de guardia ' : 'Conductor ') + id }, f.props)); }
     }
     if ($('glbTerr').checked && cls.some(v => v === 2 || v === 40)) {
       $('ptxt').textContent = 'Terreno (MDT)…';
@@ -883,6 +908,105 @@ $('bimOpen').onclick = async () => {
   const onMsg = ev => { if (!okOrigin(ev.origin) || !ev.data || ev.data.type !== 'geoian-bim-ready' || sent) return; sent = true; const buf = m.glb.buffer.slice(0); w.postMessage({ type: 'geoian-lidar-model', glb: buf, props: m.props, meta: m.meta, name: D.name + ' · LiDAR LOD1' }, ev.origin, [buf]); window.removeEventListener('message', onMsg); toast('Modelo enviado al Visor BIM (' + m.meta.objetos + ' objetos)'); addLog('BIM ' + m.meta.objetos + ' objetos enviados al Visor BIM'); };
   window.addEventListener('message', onMsg);
   setTimeout(() => { if (!sent) { window.removeEventListener('message', onMsg); toast('El Visor BIM no respondió: se descargó el .glb para abrirlo con "Abrir IFC"', 7000); saveBlob(new Blob([m.glb], { type: 'model/gltf-binary' }), D.name + '_LOD1.glb'); } }, 30000);
+};
+
+
+// ---------- Red eléctrica
+function prmRed() { const g = id => parseFloat(String($(id).value).replace(',', '.')); return { pTorreH: g('pTorreH'), pHuella: g('pHuella'), pCableH: g('pCableH'), pLin: g('pLin'), pCorr: g('pCorr'), pTolZ: g('pTolZ'), pDist1: g('pDist1'), pDist2: g('pDist2'), guard: +$('pGuard').value }; }
+function applyRed(e) {
+  red = { towers: e.towers, wires: e.wires, zones: e.zones }; dist = e.dist || null; const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+  plFeats = [];
+  e.towers.forEach(t => plFeats.push({ layer: 'TORRES', geom: { type: 'Point', coords: [r3(t.x), r3(t.y), r3(t.zb)] }, props: { id: t.id, tipo: 'Torre', altura: r2(t.h), z_base: r2(t.zb), z_cima: r2(t.zt), n_pts: t.n } }));
+  e.wires.forEach(w => plFeats.push({ layer: w.guard ? 'CABLES_GUARDIA' : 'CONDUCTORES', geom: { type: 'LineString', coords: w.line }, props: { id: w.id, tipo: w.guard ? 'Cable de guardia' : 'Conductor', vano: w.span || null, largo: r2(w.t1 - w.t0), flecha: r2(w.sag), z_min: r2(w.zmin), dist_suelo_min: w.minGround != null ? r2(w.minGround) : null, dist_veg_min: w.minDist != null ? r2(w.minDist) : null, rms_ajuste: r3(w.rms), n_pts: w.n, cobertura: r2(w.cover) } }));
+  e.zones.forEach(z => plFeats.push({ layer: 'PELIGROS', geom: { type: 'Point', coords: [r3(z.x), r3(z.y), r3(z.z)] }, props: { id: z.id, tipo: 'Zona de peligro', nivel: z.nivel, dist_min: r2(z.dmin), clase: z.cls, objeto: name(z.cls), n_pts: z.n } }));
+  $('colorBy').querySelector('[value=dist]').disabled = !dist;
+  const nC = e.wires.filter(w => !w.guard).length, nG = e.wires.length - nC, spans = new Set(e.wires.map(w => w.span).filter(Boolean)).size, d1 = +$('pDist1').value;
+  $('redSum').innerHTML = '<table><tbody><tr><td>Torres</td><td class="n">' + e.towers.length + '</td><td>Vanos</td><td class="n">' + spans + '</td></tr><tr><td>Conductores</td><td class="n">' + nC + '</td><td>Cables de guardia</td><td class="n">' + nG + '</td></tr><tr><td>Zonas críticas</td><td class="n nivel-c">' + e.zones.filter(z => z.nivel === 'Crítico').length + '</td><td>Zonas en alerta</td><td class="n nivel-a">' + e.zones.filter(z => z.nivel !== 'Crítico').length + '</td></tr></tbody></table>';
+  const wr = e.wires.map(w => '<tr data-w="' + w.id + '"><td>' + w.id + '</td><td>' + (w.span || '—') + '</td><td>' + (w.guard ? 'Guardia' : 'Conductor') + '</td><td class="n">' + fmtD(w.sag, 2) + '</td><td class="n">' + (w.minGround != null ? fmtD(w.minGround, 1) : '—') + '</td><td class="n ' + (w.minDist != null && w.minDist < d1 ? 'nivel-c' : w.minDist != null && w.minDist < +$('pDist2').value ? 'nivel-a' : '') + '">' + (w.minDist != null ? fmtD(w.minDist, 2) : '—') + '</td></tr>').join('');
+  const zr = e.zones.slice(0, 200).map(z => '<tr data-z="' + z.id + '"><td>' + z.id + '</td><td class="' + (z.nivel === 'Crítico' ? 'nivel-c' : 'nivel-a') + '">' + z.nivel + '</td><td>' + code(z.cls) + '</td><td class="n">' + fmtD(z.dmin, 2) + '</td><td class="n">' + fmtN(z.n) + '</td></tr>').join('');
+  $('redList').innerHTML = '<table><thead><tr><th>#</th><th>Vano</th><th>Cable</th><th class="r">Flecha m</th><th class="r">Suelo m</th><th class="r">Veg. m</th></tr></thead><tbody>' + wr + '</tbody></table>' +
+    (e.zones.length ? '<table style="margin-top:8px"><thead><tr><th>Zona</th><th>Nivel</th><th>Objeto</th><th class="r">Dist. m</th><th class="r">Pts</th></tr></thead><tbody>' + zr + '</tbody></table>' : '<div class="muted" style="margin-top:6px">Sin vegetación ni edificios dentro de las distancias de seguridad.</div>');
+  $('redList').querySelectorAll('tr[data-z]').forEach(tr => tr.onclick = () => { const z = e.zones[+tr.dataset.z - 1]; zoomTo(z.x - 15, z.y - 15, z.x + 15, z.y + 15); $('info').textContent = 'Zona ' + z.id + ' · ' + z.nivel + ' · ' + name(z.cls) + ' a ' + fmtD(z.dmin, 2) + ' m del conductor · E ' + z.x.toFixed(2) + ' N ' + z.y.toFixed(2); if ($('colorBy').value !== 'dist') { $('colorBy').value = 'dist'; ramp(); redrawAll(false); } });
+  $('redList').querySelectorAll('tr[data-w]').forEach(tr => tr.onclick = () => { const w = e.wires[+tr.dataset.w - 1], c = w.line; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; c.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); zoomTo(x0, y0, x1, y1); const list = []; for (let i = 0; i < D.n; i++) if (e.wid && e.wid[i] === w.id) list.push(i); if (list.length) select(list, false, 'cable ' + w.id); $('info').textContent = (w.guard ? 'Cable de guardia ' : 'Conductor ') + w.id + ' · vano ' + (w.span || '—') + ' · largo ' + fmtD(w.t1 - w.t0, 1) + ' m · flecha ' + fmtD(w.sag, 2) + ' m · ajuste RMS ' + fmtD(w.rms, 3) + ' m · cobertura ' + Math.round(w.cover * 100) + ' %'; });
+  $('redCsv').disabled = false;
+}
+$('redRun').onclick = async () => {
+  if (!D || busy) return; busyOn('Extrayendo red eléctrica…');
+  try {
+    const e = await runWorker({ type: 'powerline', X: D.X, Y: D.Y, Z: D.Z, cls, hag, prm: prmRed() });
+    undo.push({ all: cls, hag, prof, water, ran, Zold: null }); cls = e.cls; applyRed(e);
+    $('log').textContent += '\n' + e.log.join('\n') + '\nRed eléctrica: ' + fmtD(e.secs, 1) + ' s';
+    addLog('RED ELÉCTRICA ' + JSON.stringify(prmRed()) + ' | ' + e.log.join(' | '));
+    $('colorBy').value = 'c'; buildLeg(); ramp(); buildLayers(); redrawAll(true); upd3DLines(); toast(e.towers.length + ' torres y ' + e.wires.length + ' cables extraídos');
+  } catch (err) { toast('Error: ' + err.message, 6000); console.error(err); }
+  busyOff();
+};
+$('redCsv').onclick = () => {
+  if (!red) return; const L = ['TORRES', 'id;este;norte;z_base;z_cima;altura_m;puntos'];
+  red.towers.forEach(t => L.push([t.id, t.x.toFixed(3), t.y.toFixed(3), t.zb.toFixed(2), t.zt.toFixed(2), t.h.toFixed(2), t.n].join(';')));
+  L.push('', 'CABLES', 'id;vano;tipo;largo_m;flecha_m;z_min;dist_suelo_min_m;dist_vegetacion_min_m;rms_ajuste_m;cobertura;puntos;parabola_a;parabola_b;parabola_c');
+  red.wires.forEach(w => L.push([w.id, w.span || '', w.guard ? 'guardia' : 'conductor', (w.t1 - w.t0).toFixed(2), w.sag.toFixed(3), w.zmin.toFixed(3), w.minGround != null ? w.minGround.toFixed(2) : '', w.minDist != null ? w.minDist.toFixed(2) : '', w.rms.toFixed(4), w.cover.toFixed(2), w.n, w.a.toExponential(6), w.b.toFixed(6), w.c.toFixed(3)].join(';')));
+  L.push('', 'ZONAS DE PELIGRO (umbral crítico ' + $('pDist1').value + ' m, alerta ' + $('pDist2').value + ' m)', 'id;nivel;objeto;dist_min_m;este;norte;z_max;puntos');
+  red.zones.forEach(z => L.push([z.id, z.nivel, name(z.cls), z.dmin.toFixed(2), z.x.toFixed(3), z.y.toFixed(3), z.z.toFixed(2), z.n].join(';')));
+  save(['﻿' + L.join('\r\n') + '\r\n'], D.name + '_red_electrica.csv', 'text/csv');
+};
+['pDist1', 'pDist2'].forEach(id => $(id).onchange = () => { ramp(); if ($('colorBy').value === 'dist') redrawAll(false); });
+
+// ---------- Entrenamiento con IA
+function renderMetrics(m, el) {
+  if (!m) { el.innerHTML = '<div class="muted">Sin teselas de prueba (fracción 0 %): no hay métricas independientes.</div>'; return; }
+  const head = '<div style="margin:4px 0">Exactitud global <b>' + fmtD(100 * m.exactitud_global, 1) + ' %</b> · mIoU <b>' + fmtD(100 * m.miou, 1) + ' %</b> · macro-F1 <b>' + fmtD(100 * m.macro_f1, 1) + ' %</b> · ' + fmtN(m.n) + ' pts evaluados</div>';
+  const pc = '<table><thead><tr><th>Clase</th><th class="r">Ref.</th><th class="r">Precisión</th><th class="r">Exhaust.</th><th class="r">F1</th><th class="r">IoU</th></tr></thead><tbody>' + m.por_clase.filter(q => q.ref || q.pred).map(q => '<tr><td><span class="sw" style="background:' + hex(q.clase) + '"></span>' + q.clase + ' ' + code(q.clase) + '</td><td class="n">' + fmtN(q.ref) + '</td><td class="n">' + fmtD(100 * q.precision, 1) + '</td><td class="n">' + fmtD(100 * q.exhaustividad, 1) + '</td><td class="n">' + fmtD(100 * q.f1, 1) + '</td><td class="n"><b>' + fmtD(100 * q.iou, 1) + '</b></td></tr>').join('') + '</tbody></table>';
+  const cm = '<div class="muted" style="margin-top:6px">Matriz de confusión (filas = referencia, columnas = resultado)</div><div style="overflow:auto"><table class="cm"><thead><tr><th></th>' + m.clases.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' + m.matriz.map((row, k) => '<tr><th>' + m.clases[k] + '</th>' + row.map((v, j) => '<td' + (j === k ? ' class="d"' : '') + '>' + (v ? fmtN(v) : '·') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+  el.innerHTML = head + pc + cm;
+}
+function modelInfo() {
+  if (!model) { $('iaInfo').textContent = 'Sin modelo.'; return; }
+  const imp = (model.importancia || []).map((v, k) => [model.rasgos[k], v]).sort((a, b) => b[1] - a[1]).slice(0, 6), mx = imp.length ? imp[0][1] : 1;
+  $('iaInfo').innerHTML = '<b>Modelo GeoIAN-RF</b> · ' + model.arboles.length + ' árboles · clases ' + model.clases.map(c => c + ' ' + code(c)).join(', ') + '<br>' + (model.muestras ? fmtN(model.muestras) + ' muestras · ' : '') + (model.segundos ? fmtD(model.segundos, 1) + ' s · ' : '') + (model.parametros && model.parametros.origen ? model.parametros.origen + ' · ' : '') + new Date(model.fecha).toLocaleString('es-CL') +
+    '<div style="margin-top:6px">Rasgos más importantes:</div>' + imp.map(([k, v]) => '<div><span class="bar-i" style="width:' + Math.round(110 * v / mx) + 'px"></span>' + k + ' ' + fmtD(100 * v, 1) + ' %</div>').join('');
+  $('iaSave').disabled = false; $('iaApply').disabled = !D;
+}
+$('iaTrain').onclick = async () => {
+  if (!D || busy) return;
+  const src = $('iaSrc').value, labels = src === 'ref' ? D.ref : cls;
+  if (!labels) return toast('La nube no tiene clasificación de referencia');
+  const prm = { nTrees: +$('iaTrees').value, maxDepth: +$('iaDepth').value, perClass: +$('iaPer').value, testFrac: +$('iaTest').value / 100, tile: +$('iaTile').value, smooth: $('iaSmooth').checked };
+  busyOn('Calculando rasgos multiescala…');
+  try {
+    const r = await runWorker({ type: 'train', X: D.X, Y: D.Y, Z: D.Z, I: D.I, RN: D.RN, hag, labels, prm });
+    model = r.model; model.entrenado_con = D.name + ' (' + (src === 'ref' ? 'referencia' : 'clasificación actual') + ')';
+    modelInfo(); renderMetrics(model.metricas, $('evBox')); lastMetrics = model.metricas; $('evCsv').disabled = !lastMetrics;
+    addLog('ENTRENAMIENTO RF ' + JSON.stringify(prm) + ' | mIoU validación ' + (model.metricas ? (100 * model.metricas.miou).toFixed(1) + ' %' : 's/d'));
+    toast('Modelo entrenado en ' + fmtD(r.secs, 1) + ' s' + (model.metricas ? ' · mIoU de validación ' + fmtD(100 * model.metricas.miou, 1) + ' %' : ''), 5000);
+  } catch (e) { toast('Error: ' + e.message, 7000); console.error(e); }
+  busyOff();
+};
+$('iaApply').onclick = async () => {
+  if (!D || !model || busy) return; busyOn('Aplicando modelo de IA…');
+  try {
+    const r = await runWorker({ type: 'apply', X: D.X, Y: D.Y, Z: D.Z, I: D.I, RN: D.RN, hag, model, smooth: $('iaSmooth').checked });
+    undo.push({ all: cls, hag, prof, water, ran, Zold: null }); cls = r.cls; conf = r.conf; ran = true;
+    $('colorBy').querySelector('[value=conf]').disabled = false; $('colorBy').value = 'c';
+    addLog('IA aplicada (' + model.arboles.length + ' árboles, ' + (model.entrenado_con || 'modelo cargado') + ')');
+    $('log').textContent = 'Clasificación con IA (bosque aleatorio, ' + model.arboles.length + ' árboles) · ' + fmtD(r.secs, 1) + ' s';
+    buildLeg(); updSel(); ramp(); redrawAll(true); toast('Modelo aplicado: revisa la confianza en Color › Confianza IA', 5000);
+  } catch (e) { toast('Error: ' + e.message, 7000); console.error(e); }
+  busyOff();
+  if (D.ref) $('evRun').click();
+};
+$('iaSave').onclick = () => { if (model) save([JSON.stringify(model)], 'modelo_geoian_' + (D ? D.name : 'lidar') + '.json', 'application/json'); };
+$('iaLoad').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const j = JSON.parse(await f.text()); if (j.tipo !== 'GeoIAN-RF' || !Array.isArray(j.arboles)) throw new Error('no es un modelo GeoIAN-RF'); model = j; modelInfo(); busyOff(); toast('Modelo cargado: ' + j.arboles.length + ' árboles'); } catch (err) { toast('No se pudo cargar el modelo: ' + err.message, 6000); } };
+$('evRun').onclick = async () => {
+  if (!D || !D.ref || busy) return; busyOn('Calculando métricas…');
+  try { const r = await runWorker({ type: 'metrics', ref: D.ref, pred: cls }); lastMetrics = r.m; renderMetrics(r.m, $('evBox')); $('evCsv').disabled = false; addLog('EVALUACIÓN mIoU ' + (100 * r.m.miou).toFixed(2) + ' % · OA ' + (100 * r.m.exactitud_global).toFixed(2) + ' %'); }
+  catch (e) { toast('Error: ' + e.message, 6000); } busyOff();
+};
+$('evCsv').onclick = () => {
+  const m = lastMetrics; if (!m) return; const L = ['exactitud_global;' + m.exactitud_global.toFixed(4), 'miou;' + m.miou.toFixed(4), 'macro_f1;' + m.macro_f1.toFixed(4), 'puntos;' + m.n, '', 'clase;codigo;referencia;resultado;precision;exhaustividad;f1;iou'];
+  m.por_clase.forEach(q => L.push([q.clase, code(q.clase), q.ref, q.pred, q.precision.toFixed(4), q.exhaustividad.toFixed(4), q.f1.toFixed(4), q.iou.toFixed(4)].join(';')));
+  L.push('', 'matriz;' + m.clases.join(';')); m.matriz.forEach((row, k) => L.push(m.clases[k] + ';' + row.join(';')));
+  save(['﻿' + L.join('\r\n') + '\r\n'], (D ? D.name : 'nube') + '_metricas.csv', 'text/csv');
 };
 
 // ---------- Exportar nube
@@ -947,9 +1071,9 @@ $('demo').onclick = loadDemo;
 window.addEventListener('resize', () => { draw(); drawProf(); drawLong(); drawTrans(); });
 
 // ---------- Inicio
-const startMod = ['als', 'bati', 'tls'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'als';
+const startMod = ['als', 'bati', 'tls', 'red'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'als';
 setMod(startMod, true);
 fillSel(); updSel(); draw(); drawProf(); drawLong(); drawTrans(); buildLayers(); ramp();
 detectEngine();
 loadDemo();
-window.GeoIANLidar = { get D() { return D; }, get cls() { return cls; }, get feats() { return feats; }, get segs() { return segs; }, get eje() { return eje; }, get LP() { return LP; }, get secs() { return secs; }, setMod, finishEje: v => { ejeTmp = v; finishEje(); }, setPvi: p => { pvi = p; drawLong(); drawTrans(); }, buildGLB, allFeats };
+window.GeoIANLidar = { get D() { return D; }, get cls() { return cls; }, get feats() { return feats; }, get segs() { return segs; }, get eje() { return eje; }, get LP() { return LP; }, get secs() { return secs; }, get red() { return red; }, get model() { return model; }, setMod, finishEje: v => { ejeTmp = v; finishEje(); }, setPvi: p => { pvi = p; drawLong(); drawTrans(); }, buildGLB, allFeats };

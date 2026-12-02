@@ -6,7 +6,7 @@
   'use strict';
   const BASE = 'https://ayam-arias.github.io/';
   const APPS = [
-    { id: 'clasificador-lidar', t: 'Clasificador LiDAR', d: 'Aéreo, batimetría y SLAM · perfiles · geometrías', i: 'M5 18h.01M9 14h.01M13 16h.01M17 10h.01M8 8h.01M15 6h.01M19 15h.01' },
+    { id: 'clasificador-lidar', t: 'Clasificador LiDAR', d: 'IA, aéreo, batimetría, SLAM y red eléctrica · perfiles · geometrías', i: 'M5 18h.01M9 14h.01M13 16h.01M17 10h.01M8 8h.01M15 6h.01M19 15h.01' },
     { id: 'visor-bim', t: 'Visor BIM', d: 'IFC 2x3 · 4 · 4.3 · 4D/5D · choques', i: 'M4 20V9l8-5 8 5v11M4 20h16M9 20v-6h6v6' },
     { id: 'geoian-terreno', t: 'GeoIAN Terreno', d: 'Simulador de geomensura por bloques', i: 'M3 19l5-8 4 5 3-4 6 7zM16 6a2 2 0 1 0 0 .01' },
     { id: 'mensuralab', t: 'MensuraLab', d: 'Laboratorio virtual de instrumental y GNSS', i: 'M12 3v4M12 7l-6 14M12 7l6 14M8 15h8' },

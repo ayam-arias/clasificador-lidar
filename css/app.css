@@ -92,7 +92,7 @@ canvas{width:100%;display:block;background:var(--cv);border:1px solid var(--line
 :root[data-theme="dark"] .engine.gpu{color:#9be29f}
 [data-mods]{display:none}
 .prm[data-mods]{display:none}
-body[data-mod="als"] [data-mods~="als"],body[data-mod="bati"] [data-mods~="bati"],body[data-mod="tls"] [data-mods~="tls"]{display:grid}
+body[data-mod="red"] [data-mods~="red"],body[data-mod="als"] [data-mods~="als"],body[data-mod="bati"] [data-mods~="bati"],body[data-mod="tls"] [data-mods~="tls"]{display:grid}
 body[data-mod="bati"] span[data-mods~="bati"]{display:inline}
 .sub{font-size:11.5px;font-weight:700;color:var(--amber);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 4px;border-top:1px dashed var(--line);padding-top:8px}
 .card h3+.sub{border-top:0;padding-top:0;margin-top:0}
@@ -122,3 +122,9 @@ button.mini{padding:3px 9px;font-size:12px;margin:0}
 .layers .chk b{font-weight:600}
 .layers .n{color:var(--muted);font-size:11.5px}
 [hidden]{display:none!important}
+label.btn{display:inline-flex;align-items:center;border-radius:8px;padding:7px 12px;cursor:pointer;margin:4px 6px 0 0;font-size:14px}
+label.btn.alt{color:var(--cyan);border:1px solid var(--cyan)}
+.cm{font-size:11px}.cm td,.cm th{padding:2px 4px;text-align:right}.cm th{font-weight:600}
+.cm td.d{background:rgba(67,160,71,.22);font-weight:700}
+.bar-i{display:inline-block;height:8px;background:var(--cyan);border-radius:4px;vertical-align:middle;margin-right:6px}
+.nivel-c{color:#d9443a;font-weight:700}.nivel-a{color:#e8772a;font-weight:700}

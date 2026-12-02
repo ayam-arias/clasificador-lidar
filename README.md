@@ -11,6 +11,7 @@ Aplicación web para **clasificar, segmentar y dibujar planos** desde nubes de p
 | ✈ **LiDAR aéreo** | Avión o dron (ALS/ULS) | Ruido (7/18), suelo (2), vegetación por altura (3/4/5), edificación por planaridad (6) |
 | 🌊 **Batimetría** | LiDAR topobatimétrico (láser verde) | Superficie de agua (41), fondo (40), objetos sumergidos (43), ruido de la columna de agua; zona terrestre con el flujo aéreo. Corrección opcional por refracción (n = 1,33) |
 | 🛰 **Terrestre / SLAM** | TLS, MLS, mochila SLAM | Filtro estadístico SOR, piso (2), muros/fachadas (65), cielos/aleros (19), postes (64), vegetación (3-5) por PCA local |
+| ⚡ **Red eléctrica** | ALS/ULS de líneas de transmisión y distribución | Torres (15), conductores (14), cable de guardia (13), catenaria por vano, flecha, distancia al suelo y **distancias de seguridad a la vegetación** (zonas crítico / alerta), al estilo LiPowerline |
 
 Cada módulo trae una **demo sintética con verdad de terreno** (Los Aromos, Laguna costera, Calle urbana) para practicar y medir la concordancia.
 
@@ -24,6 +25,9 @@ Cada módulo trae una **demo sintética con verdad de terreno** (Los Aromos, Lag
 | 4 · Perfiles y planos | **Corte rápido A-B**; **perfil longitudinal** sobre un eje polilínea con kilometraje, guitarra (cota terreno, rasante, corte/relleno, distancia), **rasante editable** con pendientes y áreas de corte/relleno; **perfiles transversales** cada *n* m. |
 | 6 · Segmentación | Objetos individuales: edificios, muros, postes, torres, cables, estructuras elevadas y objetos sumergidos por componentes conexas; **árboles por cuencas** sobre el modelo de altura de copas. Lista navegable de objetos. |
 | 7 · Exportar | Nube: LAS (1.4 formato 6/7 si hay clases > 31), PNEZD, LandXML, script .scr, bitácora. **Geometrías**: GeoJSON, **Shapefile (.zip con .prj)**, DXF R12 3D, KML (huellas con altura, copas, cimas, postes, muros, cables, cuerpos de agua, curvas de nivel e isóbatas, eje, perfil y transversales). **Rásters** MDT/MDS/MAC (.asc). **Planos**: perfil longitudinal en PNG/DXF/CSV/LandXML (eje + perfil + rasante para Civil 3D) y lámina de transversales DXF. **Modelo LOD1 .glb**. |
+| 8 · Red eléctrica | Torres por continuidad vertical con verificación topológica (los cables llegan bajo su cima), vanos por árbol de expansión mínima, **RANSAC de parábola** por fase en cada vano, cable de guardia, flecha, ajuste RMS y cobertura; distancias 3D de vegetación y edificios a cada conductor con zonas navegables e informe CSV. Exporta torres, conductores 3D y zonas de peligro (GeoJSON, SHP, DXF, KML, GLB). |
+| 9 · Entrenamiento con IA | **Bosque aleatorio** con 24 rasgos multiescala (linealidad, planaridad, dispersión, verticalidad, eigenentropía y densidad en 1, 2 y 4 m; HAG; columna; intensidad; retorno). Entrena con la clasificación actual o la del archivo, valida en **teselas espaciales de prueba**, muestra la importancia de cada rasgo y guarda/carga el modelo `.json`. Para nubes grandes: `local/entrenar_modelo.py` (scikit-learn) produce el mismo formato. |
+| Evaluación | Matriz de confusión, precisión, exhaustividad, F1 e IoU por clase, mIoU, macro-F1 y exactitud global contra la referencia; exporta CSV. |
 | BIM | Botón **Abrir en Visor BIM ↗**: envía el modelo LOD1 (edificios extruidos, árboles, postes, muros, agua y terreno) al [Visor BIM GeoIAN](https://ayam-arias.github.io/visor-bim/), con sus atributos en la ficha. |
 
 ## Ejecutar en local con GPU
@@ -37,6 +41,7 @@ Documentos/GITHUB/
 ```
 
 Detalle en [`local/README.md`](local/README.md). Procesamiento por lotes sin navegador: `python local/geoian_lidar.py C:\vuelos\*.laz --modo als`.
+Entrenar un modelo de IA con nubes grandes y aplicarlo: `python local/entrenar_modelo.py entrenar linea_etiquetada.las --salida modelo.json` y `python local/entrenar_modelo.py aplicar modelo.json nueva.laz`.
 
 ## Estructura
 
@@ -45,12 +50,14 @@ index.html · css/app.css
 js/app.js          interfaz, planta, selección, perfiles, exportación, puente BIM
 js/classify.js     flujo aéreo (también en Node)
 js/analysis.js     batimetría, terrestre/SLAM, segmentación, rásters, curvas, geometrías, demos
+js/powerline.js    red eléctrica: torres, conductores (RANSAC), distancias de seguridad, demo 2×220 kV
+js/training.js     rasgos multiescala, bosque aleatorio, validación espacial y métricas
 js/perfil.js       eje, perfil longitudinal, rasante, transversales
 js/exportgeo.js    GeoJSON, Shapefile, DXF, KML, LandXML, ASC, GLB, ZIP
 js/viewer3d.js     visor 3D (three.js) con EDL
 js/lasio.js        lectura/escritura LAS 1.2/1.4, LAZ y texto
 js/ecosistema.js   barra de enlaces a todos los visualizadores GeoIAN
-local/             servidor local, motor GPU (CuPy/NumPy), CLI por lotes
+local/             servidor local, motor GPU (CuPy/NumPy), CLI por lotes, entrenador de modelos
 vendor/            three.js r187 (MIT) y laz-perf 0.0.7 (Apache-2.0)
 ```
 
@@ -61,6 +68,14 @@ vendor/            three.js r187 (MIT) y laz-perf 0.0.7 (Apache-2.0)
 - Sin servidor local, ábrelo desde GitHub Pages o `python -m http.server` (no con doble clic en el archivo).
 
 ## Referencias
+
+Awrangjeb, M. (2019). Extraction of power line pylons and wires using airborne lidar data at different height levels. *Remote Sensing, 11*(15), 1798. https://doi.org/10.3390/rs11151798
+
+Breiman, L. (2001). Random forests. *Machine Learning, 45*(1), 5–32. https://doi.org/10.1023/A:1010933404324
+
+Geurts, P., Ernst, D., & Wehenkel, L. (2006). Extremely randomized trees. *Machine Learning, 63*(1), 3–42. https://doi.org/10.1007/s10994-006-6226-1
+
+Melzer, T., & Briese, C. (2004). Extraction and modeling of power lines from ALS point clouds. En *Proceedings of the 28th Workshop of the Austrian Association for Pattern Recognition* (pp. 47–54). Österreichische Computer Gesellschaft.
 
 American Society for Photogrammetry and Remote Sensing. (2019). *LAS specification 1.4 – R15*. ASPRS. https://www.asprs.org/wp-content/uploads/2019/07/LAS_1_4_r15.pdf
 
