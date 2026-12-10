@@ -12,7 +12,7 @@
   const APPS = [
     { id: 'clasificador-lidar', t: 'Clasificador LiDAR', d: 'IA, aéreo, batimetría, SLAM y red eléctrica · perfiles · geometrías', i: 'M5 18h.01M9 14h.01M13 16h.01M17 10h.01M8 8h.01M15 6h.01M19 15h.01' },
     { id: 'visor-bim', t: 'Visor BIM', d: 'IFC 2x3 · 4 · 4.3 · 4D/5D · choques', i: 'M4 20V9l8-5 8 5v11M4 20h16M9 20v-6h6v6' },
-    { id: 'geoian-terreno', t: 'Topoblox', d: 'Juego de geomensura por bloques · by GeoIAN', i: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5' },
+    { id: 'topoblox', t: 'Topoblox', d: 'Juego de geomensura por bloques · by GeoIAN', i: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5' },
     { id: 'mensuralab', t: 'MensuraLab', d: 'Laboratorio virtual de instrumental y GNSS', i: 'M12 3v4M12 7l-6 14M12 7l6 14M8 15h8' },
     { id: 'gnss-cti00335', t: 'GNSS, datum y proyecciones', d: 'Material interactivo · CTI00335', i: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18' },
     { id: 'tbc-cti00335', t: 'TBC · Procesamiento GNSS', d: 'Guías de Trimble Business Center', i: 'M4 6h16M4 12h16M4 18h10' },
