@@ -20,6 +20,8 @@
     { id: 'monitor-sinluz', t: 'Monitor de cortes de luz', d: 'Datos SEC en tiempo casi real', i: 'M13 2L4 14h7l-1 8 9-12h-7z' },
     { id: 'geoia-geomatica-general-2026', t: 'Geomática General 2026', d: 'Libro abierto GeoIA', i: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5' }
   ];
+  // agregado el 26-12-2026
+  APPS.push({ id: 'santiago-a-bordo', t: 'Santiago a Bordo', d: 'Gemelo digital jugable de la Región Metropolitana', i: 'M4 5h16v12H4zM4 11h16M7 17v2M17 17v2M8 14h.01M16 14h.01' });
   const here = location.pathname.split('/').filter(Boolean);
   const cur = APPS.find(a => here.includes(a.id));
   // en local (python servidor_geoian.py) los repos hermanos se sirven desde la misma raíz
