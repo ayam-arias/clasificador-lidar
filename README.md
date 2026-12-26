@@ -91,6 +91,16 @@ Weinmann, M., Jutzi, B., Hinz, S., & Mallet, C. (2015). Semantic point cloud int
 
 Zhang, K., Chen, S.-C., Whitman, D., Shyu, M.-L., Yan, J., & Zhang, C. (2003). A progressive morphological filter for removing nonground measurements from airborne LIDAR data. *IEEE Transactions on Geoscience and Remote Sensing, 41*(4), 872–882. https://doi.org/10.1109/TGRS.2003.810682
 
+## Uso de IA
+
+Parte del código y de los textos se desarrolló con asistencia de Claude (Anthropic). El autor es responsable del contenido.
+
+## Cómo citar
+
+Arias-Carrasco, I. (2026). *Clasificador LiDAR GeoIAN* (Versión 2.0.0) [Software]. GitHub. https://github.com/ayam-arias/clasificador-lidar
+
+GitHub también entrega la cita en APA y BibTeX con el botón "Cite this repository".
+
 ---
 © 2026 Ian Arias Carrasco · **GeoIAN** · Licencia MIT ·
 [Sitio](https://ayam-arias.github.io) · [Visor BIM](https://ayam-arias.github.io/visor-bim/) · [LinkedIn](https://www.linkedin.com/in/ian-arias) · [Instagram @_geoia.n](https://www.instagram.com/_geoia.n) · [GitHub](https://github.com/ayam-arias) · [Correo](mailto:ian.arias.carrasco@gmail.com)

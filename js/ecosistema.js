@@ -47,7 +47,7 @@
     nav.innerHTML = '<div class="in"><span class="lb">Ecosistema GeoIAN · más visualizadores</span><div class="gr">' +
       APPS.map(a => '<a href="' + href(a) + '" title="' + a.d + '"' + (cur && cur.id === a.id ? ' class="on" aria-current="page"' : '') + '><svg viewBox="0 0 24 24"><path d="' + a.i + '"/></svg><span>' + a.t + '<small>' + a.d + '</small></span></a>').join('') +
       '</div><div class="ft"><a href="https://github.com/ayam-arias' + (cur ? '/' + cur.id : '') + '" target="_blank" rel="noopener">Código en GitHub</a>' +
-      '<a href="https://www.linkedin.com/in/ian-arias-carrasco/" target="_blank" rel="noopener">LinkedIn</a>' +
+      '<a href="https://www.linkedin.com/in/ian-arias/" target="_blank" rel="noopener">LinkedIn</a>' +
       '<a href="https://ayam-arias.github.io" target="_blank" rel="noopener">Portafolio</a></div></div>';
     const slot = document.getElementById('geo-eco');
     if (slot) { slot.replaceWith(nav); return; }

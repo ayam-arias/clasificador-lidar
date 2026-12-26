@@ -128,3 +128,4 @@ label.btn.alt{color:var(--cyan);border:1px solid var(--cyan)}
 .cm td.d{background:rgba(67,160,71,.22);font-weight:700}
 .bar-i{display:inline-block;height:8px;background:var(--cyan);border-radius:4px;vertical-align:middle;margin-right:6px}
 .nivel-c{color:#d9443a;font-weight:700}.nivel-a{color:#e8772a;font-weight:700}
+@media(max-width:600px){main{padding:12px 10px}.grid,.grid>*{min-width:0}.card{padding:12px;min-width:0;overflow-x:auto}.ttl{min-width:0}}

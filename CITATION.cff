@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "Si usa este material, cítelo con estos datos."
+type: software
+title: "Clasificador LiDAR GeoIAN"
+version: "2.0.0"
+date-released: "2026-12-10"
+abstract: "Aplicación web de código abierto para clasificar, segmentar y dibujar planos desde nubes de puntos LiDAR directamente en el navegador, con módulos para LiDAR aéreo, batimetría, terrestre/SLAM y red eléctrica, y una versión local que usa la GPU."
+authors:
+  - given-names: "Ian"
+    family-names: "Arias-Carrasco"
+    orcid: "https://orcid.org/0009-0000-6518-7572"
+    affiliation: "Instituto Profesional Santo Tomás; Instituto Profesional AIEP"
+license: MIT
+repository-code: "https://github.com/ayam-arias/clasificador-lidar"
+url: "https://ayam-arias.github.io/clasificador-lidar/"
+keywords:
+  - "LiDAR"
+  - "nubes de puntos"
+  - "clasificación"
+  - "geomática"
+  - "GeoIA"
